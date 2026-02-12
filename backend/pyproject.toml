@@ -1,0 +1,26 @@
+[project]
+name = "dbt-errors-assistant"
+version = "0.1.0"
+description = "AI-powered agent application that ingests dbt daily build logs, categorizes errors, and provides interactive debugging"
+requires-python = ">=3.11"
+
+dependencies = [
+    "agno[aws]",
+    "fastapi",
+    "uvicorn",
+    "python-multipart",
+    "sqlalchemy",
+    "psycopg2-binary",
+    "alembic",
+    "python-dotenv",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff", "pre-commit"]
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["db*", "api*", "services*"]
