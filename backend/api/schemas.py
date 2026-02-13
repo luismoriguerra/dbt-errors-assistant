@@ -121,3 +121,9 @@ class SessionEntryResponse(BaseModel):
     session_name: str = ""
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
+    last_message_at: Optional[str] = None
+
+
+class PaginatedSessionsResponse(BaseModel):
+    sessions: list[SessionEntryResponse]
+    total: int

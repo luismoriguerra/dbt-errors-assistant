@@ -1,17 +1,17 @@
 """
-Agno Agent definitions.
+Agno Agent and Team definitions.
 
-Exports a factory function that returns all agents for the application.
+Exports a factory function that returns all teams for the application.
 """
 
-from agno.agent import Agent
+from agno.team import Team
 
-from agents.dbt_assistant import dbt_assistant
-
-
-def get_agents() -> list[Agent]:
-    """Return the list of agents to register with AgentOS."""
-    return [dbt_assistant]
+from agents.dbt_team import dbt_team
 
 
-__all__ = ["dbt_assistant", "get_agents"]
+def get_teams() -> list[Team]:
+    """Return the list of teams to register with AgentOS."""
+    return [dbt_team]
+
+
+__all__ = ["dbt_team", "get_teams"]

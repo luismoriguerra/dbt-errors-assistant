@@ -9,12 +9,12 @@ import type {
   ErrorRow,
   ErrorFilters,
 } from "@/types/dbt";
-import type { SessionEntry, AgentDetails } from "@/types/agent";
+import type { AgentDetails, PaginatedSessions } from "@/types/agent";
 import { apiFetch, ApiError } from "@/lib/fetch";
 import { API_BASE_URL } from "@/lib/constants";
 
 // Re-export types for consumers
-export type { SessionEntry, AgentDetails } from "@/types/agent";
+export type { SessionEntry, AgentDetails, PaginatedSessions } from "@/types/agent";
 export { ApiError } from "@/lib/fetch";
 
 /**
@@ -93,15 +93,19 @@ export async function getAgents(): Promise<AgentDetails[]> {
 }
 
 /**
- * Get sessions for an agent filtered by report ID.
+ * Get sessions for an agent filtered by report ID (paginated).
  * Uses the custom /api/report-sessions endpoint which intersects
  * our mapping table with AgentOS session data.
  */
 export async function getAgentSessions(
   agentId: string,
-  reportId: number
-): Promise<SessionEntry[]> {
-  return apiFetch<SessionEntry[]>(`/api/report-sessions/${reportId}`);
+  reportId: number,
+  limit = 10,
+  offset = 0
+): Promise<PaginatedSessions> {
+  return apiFetch<PaginatedSessions>(
+    `/api/report-sessions/${reportId}?limit=${limit}&offset=${offset}`
+  );
 }
 
 /**

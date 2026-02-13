@@ -10,7 +10,7 @@ import logging
 import uvicorn
 from agno.os import AgentOS
 
-from agents import get_agents
+from agents import get_teams
 from api.app import create_app
 from config import CORS_ORIGINS, LOG_LEVEL
 from observability import setup as setup_observability
@@ -33,10 +33,10 @@ setup_observability()
 # FastAPI app + AgentOS
 # ---------------------------------------------------------------------------
 fastapi_app = create_app()
-agent_os = AgentOS(agents=get_agents(), base_app=fastapi_app)
+agent_os = AgentOS(teams=get_teams(), base_app=fastapi_app)
 app = agent_os.get_app()
 
-logger.info("DBT Debug Agent ready (CORS origins: %s)", CORS_ORIGINS)
+logger.info("DBT Debug Team ready (CORS origins: %s)", CORS_ORIGINS)
 
 
 if __name__ == "__main__":

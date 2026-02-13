@@ -19,7 +19,7 @@ import scenario
 # Ensure the backend package root is importable
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agents import dbt_assistant  # noqa: E402
+from agents import dbt_team  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -27,10 +27,10 @@ from agents import dbt_assistant  # noqa: E402
 # ---------------------------------------------------------------------------
 
 class DbtAssistantAdapter(scenario.AgentAdapter):
-    """Wraps dbt_assistant so the Scenario framework can drive conversations."""
+    """Wraps dbt_team so the Scenario framework can drive conversations."""
 
     def __init__(self) -> None:
-        self.agent = dbt_assistant
+        self.agent = dbt_team
 
     async def call(self, input: scenario.AgentInput) -> scenario.AgentReturnTypes:
         response = await asyncio.to_thread(

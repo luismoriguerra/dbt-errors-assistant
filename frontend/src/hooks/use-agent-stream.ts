@@ -3,11 +3,11 @@
 import { useState, useCallback, useRef } from "react";
 import { API_BASE_URL } from "@/lib/constants";
 import type { ToolCall, ChatMessage, RunResponse } from "@/types/agent";
-import { RunEvent } from "@/types/agent";
+import { RunEvent, TeamRunEvent } from "@/types/agent";
 
 // Re-export types for consumers
 export type { ToolCall, ChatMessage, SessionEntry } from "@/types/agent";
-export { RunEvent } from "@/types/agent";
+export { RunEvent, TeamRunEvent } from "@/types/agent";
 
 // ---------------------------------------------------------------------------
 // Tool call deduplication helpers
@@ -41,9 +41,17 @@ function processChunkToolCalls(
   existing: ToolCall[] = []
 ): ToolCall[] {
   let updated = [...existing];
-  if (chunk.tool) updated = processToolCall(chunk.tool, updated);
+
+  // Attach agent_name from the chunk to each tool call
+  const agentName = chunk.agent_name;
+
+  if (chunk.tool) {
+    const tc = agentName ? { ...chunk.tool, agent_name: agentName } : chunk.tool;
+    updated = processToolCall(tc, updated);
+  }
   if (chunk.tools?.length) {
-    for (const tc of chunk.tools) {
+    for (const t of chunk.tools) {
+      const tc = agentName ? { ...t, agent_name: agentName } : t;
       updated = processToolCall(tc, updated);
     }
   }
@@ -67,6 +75,40 @@ function updateLastAgentMessage(
 }
 
 // ---------------------------------------------------------------------------
+// Event mapping helpers
+// ---------------------------------------------------------------------------
+
+/** Check if a chunk event is a "run started" event (agent or team) */
+function isRunStarted(event: string): boolean {
+  return event === RunEvent.RunStarted || event === TeamRunEvent.TeamRunStarted;
+}
+
+/** Check if a chunk event is a "run content" event (agent or team) */
+function isRunContent(event: string): boolean {
+  return event === RunEvent.RunContent || event === TeamRunEvent.TeamRunContent;
+}
+
+/** Check if a chunk event is a "tool call started" event (agent or team) */
+function isToolCallStarted(event: string): boolean {
+  return event === RunEvent.ToolCallStarted || event === TeamRunEvent.TeamToolCallStarted;
+}
+
+/** Check if a chunk event is a "tool call completed" event (agent or team) */
+function isToolCallCompleted(event: string): boolean {
+  return event === RunEvent.ToolCallCompleted || event === TeamRunEvent.TeamToolCallCompleted;
+}
+
+/** Check if a chunk event is a "run completed" event (agent or team) */
+function isRunCompleted(event: string): boolean {
+  return event === RunEvent.RunCompleted || event === TeamRunEvent.TeamRunCompleted;
+}
+
+/** Check if a chunk event is a "run error" event (agent or team) */
+function isRunError(event: string): boolean {
+  return event === RunEvent.RunError || event === TeamRunEvent.TeamRunError;
+}
+
+// ---------------------------------------------------------------------------
 // Hook
 // ---------------------------------------------------------------------------
 
@@ -79,42 +121,39 @@ export function useAgentStream() {
 
   /** Load messages from a previous session */
   const loadSession = useCallback(
-    async (agentSessionId: string, agentId: string) => {
+    async (agentSessionId: string, _teamId: string) => {
       setSessionId(agentSessionId);
       setMessages([]);
       setStreamingError(null);
 
       try {
-        // Fetch session runs from AgentOS
-        const res = await fetch(
-          `${API_BASE_URL}/sessions/${agentSessionId}/runs?agent_id=${agentId}`
-        );
+        // Fetch session runs from our backend (bypassing AgentOS API which returns 404 for team sessions)
+        const url = `${API_BASE_URL}/api/sessions/${agentSessionId}/runs`;
+        const res = await fetch(url);
         if (!res.ok) return;
 
         const data = await res.json();
 
-        // data is an array of run objects from AgentOS
-        // Each run has: run_input (user message), content (agent response), tools (tool calls)
+        // data is an array of run objects from the database
+        // Each run has: input.input_content (user message), content (agent response), tools (tool calls)
         const loaded: ChatMessage[] = [];
         if (Array.isArray(data)) {
           for (const run of data) {
-            // User message
-            if (run.run_input) {
-              const createdAt = run.created_at
-                ? new Date(run.created_at).getTime() / 1000
-                : Date.now() / 1000;
+            // User message - database stores it in input.input_content
+            const userInput = run.input?.input_content || run.run_input;
+            if (userInput) {
+              // created_at in DB is Unix timestamp (seconds)
+              const createdAt = run.created_at || Date.now() / 1000;
               loaded.push({
                 role: "user",
-                content: run.run_input,
+                content: userInput,
                 created_at: createdAt,
               });
             }
 
             // Agent response
             if (run.content) {
-              const createdAt = run.created_at
-                ? new Date(run.created_at).getTime() / 1000
-                : Date.now() / 1000;
+              const createdAt = run.created_at || Date.now() / 1000;
 
               // Convert tools array to ToolCall format
               const toolCalls: ToolCall[] = (run.tools || []).map(
@@ -126,6 +165,7 @@ export function useAgentStream() {
                   tool_call_error?: boolean;
                   created_at?: number;
                   metrics?: { time?: number };
+                  agent_name?: string;
                 }) => ({
                   role: "tool",
                   content: tool.result || null,
@@ -136,6 +176,7 @@ export function useAgentStream() {
                   metrics: tool.metrics,
                   created_at: tool.created_at || createdAt,
                   completed: true, // Historical tool calls are always completed
+                  agent_name: tool.agent_name,
                 })
               );
 
@@ -162,7 +203,7 @@ export function useAgentStream() {
   /** Send a message and stream the response */
   const sendMessage = useCallback(
     async (
-      agentId: string,
+      teamId: string,
       userMessage: string,
       existingSessionId?: string | null
     ) => {
@@ -217,8 +258,9 @@ export function useAgentStream() {
       let newSessionId = existingSessionId || sessionId;
 
       try {
+        // POST to team runs endpoint
         const response = await fetch(
-          `${API_BASE_URL}/agents/${agentId}/runs`,
+          `${API_BASE_URL}/teams/${teamId}/runs`,
           {
             method: "POST",
             body: formData,
@@ -227,7 +269,7 @@ export function useAgentStream() {
         );
 
         if (!response.ok) {
-          throw new Error(`Agent returned ${response.status}`);
+          throw new Error(`Team returned ${response.status}`);
         }
 
         const reader = response.body?.getReader();
@@ -266,16 +308,16 @@ export function useAgentStream() {
               continue;
             }
 
-            // --- RunStarted ---
-            if (chunk.event === RunEvent.RunStarted) {
+            // --- RunStarted / TeamRunStarted ---
+            if (isRunStarted(chunk.event)) {
               if (chunk.session_id) {
                 newSessionId = chunk.session_id;
                 setSessionId(chunk.session_id);
               }
             }
 
-            // --- RunContent ---
-            if (chunk.event === RunEvent.RunContent) {
+            // --- RunContent / TeamRunContent ---
+            if (isRunContent(chunk.event)) {
               setMessages((prev) =>
                 updateLastAgentMessage(prev, (msg) => {
                   let content = msg.content;
@@ -300,8 +342,8 @@ export function useAgentStream() {
               );
             }
 
-            // --- ToolCallStarted ---
-            if (chunk.event === RunEvent.ToolCallStarted) {
+            // --- ToolCallStarted / TeamToolCallStarted ---
+            if (isToolCallStarted(chunk.event)) {
               setMessages((prev) =>
                 updateLastAgentMessage(prev, (msg) => ({
                   ...msg,
@@ -313,8 +355,8 @@ export function useAgentStream() {
               );
             }
 
-            // --- ToolCallCompleted ---
-            if (chunk.event === RunEvent.ToolCallCompleted) {
+            // --- ToolCallCompleted / TeamToolCallCompleted ---
+            if (isToolCallCompleted(chunk.event)) {
               // Mark tools as completed before processing
               if (chunk.tool) {
                 chunk.tool = { ...chunk.tool, completed: true };
@@ -336,8 +378,8 @@ export function useAgentStream() {
               );
             }
 
-            // --- RunCompleted ---
-            if (chunk.event === RunEvent.RunCompleted) {
+            // --- RunCompleted / TeamRunCompleted ---
+            if (isRunCompleted(chunk.event)) {
               setMessages((prev) =>
                 updateLastAgentMessage(prev, (msg) => {
                   let content = msg.content;
@@ -367,8 +409,8 @@ export function useAgentStream() {
               );
             }
 
-            // --- RunError ---
-            if (chunk.event === RunEvent.RunError) {
+            // --- RunError / TeamRunError ---
+            if (isRunError(chunk.event)) {
               const errorContent =
                 typeof chunk.content === "string"
                   ? chunk.content

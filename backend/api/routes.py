@@ -10,9 +10,9 @@ from sqlalchemy.orm import Session
 
 from api.schemas import (
     ErrorListResponse,
+    PaginatedSessionsResponse,
     RunDetailResponse,
     RunListResponse,
-    SessionEntryResponse,
     SessionReportMapRequest,
     UploadResponse,
 )
@@ -29,6 +29,7 @@ from services.db_service import (
 from services.log_parser import parse_log_content
 from services.session_service import (
     create_session_report_mapping,
+    get_session_runs,
     get_sessions_for_report,
 )
 
@@ -189,19 +190,35 @@ async def map_session_to_report(
 
 @router.get(
     "/report-sessions/{report_id}",
-    response_model=list[SessionEntryResponse],
+    response_model=PaginatedSessionsResponse,
 )
 async def list_report_sessions(
     report_id: int,
+    limit: int = 10,
+    offset: int = 0,
     db: Session = Depends(get_db),
 ):
     """
-    Return sessions associated with a specific report, enriched
-    with session details from AgentOS.
+    Return paginated sessions associated with a specific report,
+    sorted by most recent activity.
     """
     if not run_exists(db, report_id):
         raise HTTPException(
             status_code=404, detail=f"Run {report_id} not found"
         )
-    sessions = await get_sessions_for_report(db, report_id)
-    return sessions
+    return await get_sessions_for_report(db, report_id, limit=limit, offset=offset)
+
+
+@router.get("/sessions/{session_id}/runs")
+async def get_session_runs_endpoint(
+    session_id: str,
+    db: Session = Depends(get_db),
+):
+    """
+    Return runs/messages for a session by querying the database directly.
+    
+    This bypasses the AgentOS /sessions/{id}/runs endpoint which doesn't
+    work correctly for team sessions.
+    """
+    runs = await get_session_runs(db, session_id)
+    return runs

@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { useQueryState } from "nuqs";
@@ -12,7 +12,7 @@ import { AssistantChat } from "@/components/assistant/assistant-chat";
 import { useAgentStream } from "@/hooks/use-agent-stream";
 import { createSessionReportMapping } from "@/lib/api";
 
-const AGENT_ID = "dbt-assistant";
+const TEAM_ID = "dbt-team";
 
 interface AssistantPageProps {
   params: Promise<{ id: string }>;
@@ -40,6 +40,15 @@ export default function AssistantPage({ params }: AssistantPageProps) {
     setSessionId,
   } = useAgentStream();
 
+  // Load session on page load if session param is present in URL
+  useEffect(() => {
+    if (sessionParam) {
+      setSessionId(sessionParam);
+      loadSession(sessionParam, TEAM_ID);
+      isFirstMessageRef.current = false; // Session already has messages
+    }
+  }, []); // Run only on mount
+
   // Prepend context to the first message of a session
   const handleSend = useCallback(
     async (userMessage: string) => {
@@ -49,7 +58,7 @@ export default function AssistantPage({ params }: AssistantPageProps) {
       isFirstMessageRef.current = false;
 
       const newSessionId = await sendMessage(
-        AGENT_ID,
+        TEAM_ID,
         messageToSend,
         sessionParam
       );
@@ -80,7 +89,7 @@ export default function AssistantPage({ params }: AssistantPageProps) {
     async (selectedSessionId: string) => {
       setSessionParam(selectedSessionId);
       setSessionId(selectedSessionId);
-      await loadSession(selectedSessionId, AGENT_ID);
+      await loadSession(selectedSessionId, TEAM_ID);
     },
     [setSessionParam, setSessionId, loadSession]
   );
@@ -103,7 +112,7 @@ export default function AssistantPage({ params }: AssistantPageProps) {
       {/* Main content: sidebar + chat */}
       <div className="flex flex-1 overflow-hidden">
         <AssistantSidebar
-          agentId={AGENT_ID}
+          teamId={TEAM_ID}
           reportId={reportId}
           currentSessionId={sessionParam}
           onNewChat={handleNewChat}

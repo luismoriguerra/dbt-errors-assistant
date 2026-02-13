@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, Database, Loader2, CheckCircle2, XCircle } from "lucide-react";
+import { ChevronDown, ChevronRight, Database, Github, Loader2, CheckCircle2, XCircle, Bot } from "lucide-react";
 import type { ToolCall } from "@/hooks/use-agent-stream";
 import { cn } from "@/lib/utils";
 
@@ -9,11 +9,51 @@ interface AssistantToolCallProps {
   toolCall: ToolCall;
 }
 
+/** Map agent names to display labels and visual styles */
+function getAgentBadge(agentName?: string): {
+  label: string;
+  icon: React.ReactNode;
+  className: string;
+} {
+  if (!agentName) {
+    return {
+      label: "Tool",
+      icon: <Bot className="h-3 w-3" />,
+      className: "bg-muted text-muted-foreground",
+    };
+  }
+
+  const name = agentName.toLowerCase();
+
+  if (name.includes("dbt")) {
+    return {
+      label: "DBT Agent",
+      icon: <Database className="h-3 w-3" />,
+      className: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
+    };
+  }
+
+  if (name.includes("github")) {
+    return {
+      label: "GitHub Agent",
+      icon: <Github className="h-3 w-3" />,
+      className: "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
+    };
+  }
+
+  return {
+    label: agentName,
+    icon: <Bot className="h-3 w-3" />,
+    className: "bg-muted text-muted-foreground",
+  };
+}
+
 export function AssistantToolCall({ toolCall }: AssistantToolCallProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   const isCompleted = toolCall.completed === true;
   const isError = toolCall.tool_call_error;
+  const badge = getAgentBadge(toolCall.agent_name);
 
   return (
     <div className="my-2 rounded-lg border bg-muted/50 text-sm">
@@ -26,7 +66,25 @@ export function AssistantToolCall({ toolCall }: AssistantToolCallProps) {
         ) : (
           <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         )}
-        <Database className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+
+        {/* Agent badge */}
+        {toolCall.agent_name && (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium shrink-0",
+              badge.className
+            )}
+          >
+            {badge.icon}
+            {badge.label}
+          </span>
+        )}
+
+        {/* Tool icon (fallback when no agent_name) */}
+        {!toolCall.agent_name && (
+          <Database className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+        )}
+
         <span className="font-medium truncate">{toolCall.tool_name}</span>
         <span className="ml-auto shrink-0">
           {isError ? (

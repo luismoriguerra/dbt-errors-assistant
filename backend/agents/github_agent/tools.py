@@ -230,7 +230,7 @@ def github_get_dependencies(model_name: str) -> str:
 
 
 def build_github_tools() -> list:
-    """Return the list of GitHub tool functions for the dbt-assistant agent."""
+    """Return the list of GitHub tool functions for the github-agent."""
     return [
         github_search_files,
         github_fetch_file,

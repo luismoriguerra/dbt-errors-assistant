@@ -1,9 +1,11 @@
 """
 Agent instructions and prompt configuration.
 
-Re-exports the final AGENT_INSTRUCTIONS list used by the dbt-assistant agent.
+Shared instruction components are available here; agent-specific instructions
+live within each agent's package under agents/<agent_name>/instructions.py.
 """
 
-from instructions.dbt_assistant import AGENT_INSTRUCTIONS
+from instructions.db_schema import DB_SCHEMA_DESCRIPTION
+from instructions.team import TEAM_INSTRUCTIONS
 
-__all__ = ["AGENT_INSTRUCTIONS"]
+__all__ = ["DB_SCHEMA_DESCRIPTION", "TEAM_INSTRUCTIONS"]

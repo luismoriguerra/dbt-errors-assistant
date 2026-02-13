@@ -1,5 +1,5 @@
 """
-SQL tools configuration for the dbt-assistant agent.
+SQL tools configuration for the dbt-agent.
 
 Wraps Agno's built-in SQLTools with the application database URL.
 """
