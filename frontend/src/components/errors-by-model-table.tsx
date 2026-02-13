@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ChevronDown, ChevronRight, MessageSquare } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 import { STATUS_COLORS } from "@/lib/constants";
@@ -18,9 +19,10 @@ interface ModelGroup {
 
 interface ErrorsByModelTableProps {
   errors: ErrorRow[];
+  reportId: number;
 }
 
-export function ErrorsByModelTable({ errors }: ErrorsByModelTableProps) {
+export function ErrorsByModelTable({ errors, reportId }: ErrorsByModelTableProps) {
   const [expandedModels, setExpandedModels] = useState<Set<string>>(new Set());
 
   const modelGroups = useMemo(() => {
@@ -102,6 +104,7 @@ export function ErrorsByModelTable({ errors }: ErrorsByModelTableProps) {
                 group={group}
                 isExpanded={expandedModels.has(group.modelName)}
                 onToggle={() => toggleModel(group.modelName)}
+                reportId={reportId}
               />
             ))}
           </tbody>
@@ -121,14 +124,39 @@ interface ModelGroupRowProps {
   group: ModelGroup;
   isExpanded: boolean;
   onToggle: () => void;
+  reportId: number;
 }
 
-function ModelGroupRow({ group, isExpanded, onToggle }: ModelGroupRowProps) {
+function buildModelContextMessage(group: ModelGroup): string {
+  const lines = ["Please review these dbt test failures for this model and help me debug them:", ""];
+  lines.push(`- **Model:** ${group.modelName}`);
+  lines.push(`- **Error Count:** ${group.errorCount}`);
+  lines.push(`- **Total Failing Rows:** ${group.totalFailingRows.toLocaleString()}`);
+  lines.push(`- **Statuses:** ${group.statuses.join(", ")}`);
+  lines.push(`- **Test Types:** ${group.testTypes.join(", ")}`);
+  lines.push("");
+  lines.push("**Failing Tests:**");
+  for (const error of group.errors) {
+    lines.push(`- ${error.test_name} (${error.status}, ${error.failure_count?.toLocaleString() || 0} rows)`);
+  }
+  return lines.join("\n");
+}
+
+function ModelGroupRow({ group, isExpanded, onToggle, reportId }: ModelGroupRowProps) {
+  const router = useRouter();
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onToggle();
     }
+  };
+
+  const handleAskAssistant = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const message = buildModelContextMessage(group);
+    const encoded = encodeURIComponent(message);
+    router.push(`/report/${reportId}/assistant?autoMessage=${encoded}`);
   };
 
   return (
@@ -177,54 +205,68 @@ function ModelGroupRow({ group, isExpanded, onToggle }: ModelGroupRowProps) {
       <AnimatePresence>
         {isExpanded && (
           <tr>
-            <td colSpan={6} className="bg-muted/30 p-0">
+            <td colSpan={6} className="p-0">
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
                 exit={{ opacity: 0, height: 0 }}
               >
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-muted">
-                      <th className="text-left px-6 py-2 text-xs font-medium text-muted-foreground">
-                        Test Name
-                      </th>
-                      <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground w-24">
-                        Status
-                      </th>
-                      <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground w-24">
-                        Rows
-                      </th>
-                      <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground w-32">
-                        Type
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-muted">
-                    {group.errors.map((error) => (
-                      <tr key={error.result_id}>
-                        <td className="px-6 py-2">
-                          <span className="text-sm font-mono">
-                            {error.test_name}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2">
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${STATUS_COLORS[error.status] || ""}`}
-                          >
-                            {error.status}
-                          </span>
-                        </td>
-                        <td className="px-3 py-2 text-sm">
-                          {error.failure_count?.toLocaleString() || "-"}
-                        </td>
-                        <td className="px-3 py-2 text-sm text-muted-foreground">
-                          {error.test_type || "-"}
-                        </td>
+                <div className="bg-muted/30">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-muted">
+                        <th className="text-left px-6 py-2 text-xs font-medium text-muted-foreground">
+                          Test Name
+                        </th>
+                        <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground w-24">
+                          Status
+                        </th>
+                        <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground w-24">
+                          Rows
+                        </th>
+                        <th className="text-left px-3 py-2 text-xs font-medium text-muted-foreground w-32">
+                          Type
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-muted">
+                      {group.errors.map((error) => (
+                        <tr key={error.result_id}>
+                          <td className="px-6 py-2">
+                            <span className="text-sm font-mono">
+                              {error.test_name}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${STATUS_COLORS[error.status] || ""}`}
+                            >
+                              {error.status}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-sm">
+                            {error.failure_count?.toLocaleString() || "-"}
+                          </td>
+                          <td className="px-3 py-2 text-sm text-muted-foreground">
+                            {error.test_type || "-"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Actions bar */}
+                <div className="bg-gray-100 border-t px-6 py-3 flex justify-start gap-2">
+                  <button
+                    type="button"
+                    className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md"
+                    onClick={handleAskAssistant}
+                  >
+                    <MessageSquare className="h-4 w-4 mr-2" />
+                    Ask assistant
+                  </button>
+                </div>
               </motion.div>
             </td>
           </tr>

@@ -2,7 +2,7 @@
 
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, useSearchParams } from "next/navigation";
 import { useQueryState } from "nuqs";
 import { ArrowLeft } from "lucide-react";
 
@@ -26,9 +26,11 @@ export default function AssistantPage({ params }: AssistantPageProps) {
     notFound();
   }
 
+  const searchParams = useSearchParams();
   const [sessionParam, setSessionParam] = useQueryState("session");
   const [refreshKey, setRefreshKey] = useState(0);
   const isFirstMessageRef = useRef(true);
+  const autoMessageSentRef = useRef(false);
 
   const {
     messages,
@@ -46,6 +48,36 @@ export default function AssistantPage({ params }: AssistantPageProps) {
       setSessionId(sessionParam);
       loadSession(sessionParam);
       isFirstMessageRef.current = false; // Session already has messages
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Run only on mount
+
+  // Auto-send message when arriving from "Ask assistant" button in error details
+  useEffect(() => {
+    const autoMessage = searchParams.get("autoMessage");
+    if (autoMessage && !autoMessageSentRef.current) {
+      autoMessageSentRef.current = true;
+      const decoded = decodeURIComponent(autoMessage);
+
+      // Remove autoMessage from URL without triggering navigation
+      const url = new URL(window.location.href);
+      url.searchParams.delete("autoMessage");
+      window.history.replaceState({}, "", url.toString());
+
+      // Send the message (handleSend is defined below, so we call it inline)
+      // isFirstMessageRef is still true so the context prefix will be prepended
+      const messageToSend = `[Context: Analyzing dbt_run_id=${reportId}]\n\n${decoded}`;
+      isFirstMessageRef.current = false;
+
+      sendMessage(TEAM_ID, messageToSend, sessionParam).then((newSessionId) => {
+        if (newSessionId && newSessionId !== sessionParam) {
+          setSessionParam(newSessionId);
+          createSessionReportMapping(newSessionId, reportId).catch((err) =>
+            console.warn("Failed to map session to report:", err)
+          );
+          setRefreshKey((prev) => prev + 1);
+        }
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Run only on mount

@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ChevronDown, ChevronRight, MessageSquare } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
+import { Button } from "@/components/ui/button";
 import { ErrorFiltersBar } from "@/components/error-filters-bar";
 import { STATUS_COLORS } from "@/lib/constants";
 import type { ErrorRow, ErrorFilters, RunDetail } from "@/types/dbt";
@@ -13,6 +15,7 @@ interface ErrorsTableProps {
   summary: RunDetail["summary"];
   filters: ErrorFilters;
   onFilterChange: (filters: ErrorFilters) => void;
+  reportId: number;
 }
 
 export function ErrorsTable({
@@ -20,6 +23,7 @@ export function ErrorsTable({
   summary,
   filters,
   onFilterChange,
+  reportId,
 }: ErrorsTableProps) {
   const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set());
 
@@ -76,6 +80,7 @@ export function ErrorsTable({
                 error={error}
                 isExpanded={expandedRows.has(error.result_id)}
                 onToggle={() => toggleRow(error.result_id)}
+                reportId={reportId}
               />
             ))}
           </tbody>
@@ -95,14 +100,49 @@ interface ErrorTableRowProps {
   error: ErrorRow;
   isExpanded: boolean;
   onToggle: () => void;
+  reportId: number;
 }
 
-function ErrorTableRow({ error, isExpanded, onToggle }: ErrorTableRowProps) {
+function buildErrorContextMessage(error: ErrorRow): string {
+  const lines = ["Please review this dbt test failure and help me debug it:", ""];
+  lines.push(`- **Test:** ${error.test_name}`);
+  lines.push(`- **Status:** ${error.status}`);
+  if (error.failure_count != null) {
+    lines.push(`- **Rows:** ${error.failure_count}`);
+  }
+  if (error.model_name) {
+    lines.push(`- **Model:** ${error.model_name}`);
+  }
+  if (error.error_detail?.source_file) {
+    lines.push(`- **Source File:** ${error.error_detail.source_file}`);
+  }
+  if (error.error_detail?.failure_config) {
+    lines.push(`- **Failure Config:** ${error.error_detail.failure_config}`);
+  }
+  if (error.error_detail?.compiled_sql) {
+    lines.push(`- **Compiled SQL:** ${error.error_detail.compiled_sql}`);
+  }
+  if (error.error_detail?.error_message) {
+    lines.push(`- **Error Message:** ${error.error_detail.error_message}`);
+  }
+  return lines.join("\n");
+}
+
+function ErrorTableRow({ error, isExpanded, onToggle, reportId }: ErrorTableRowProps) {
+  const router = useRouter();
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onToggle();
     }
+  };
+
+  const handleAskAssistant = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const message = buildErrorContextMessage(error);
+    const encoded = encodeURIComponent(message);
+    router.push(`/report/${reportId}/assistant?autoMessage=${encoded}`);
   };
 
   return (
@@ -149,65 +189,79 @@ function ErrorTableRow({ error, isExpanded, onToggle }: ErrorTableRowProps) {
       <AnimatePresence>
         {isExpanded && error.error_detail && (
           <tr>
-            <td colSpan={7} className="bg-muted/30 px-6 py-4">
+            <td colSpan={7} className="p-0">
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
                 exit={{ opacity: 0, height: 0 }}
-                className="space-y-3"
               >
-                {error.error_detail.source_file && (
-                  <div>
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Source File:
-                    </span>
-                    <p className="text-sm font-mono mt-1">
-                      {error.error_detail.source_file}
-                    </p>
-                  </div>
-                )}
+                {/* Error details content */}
+                <div className="bg-muted/30 px-6 py-4 space-y-3">
+                  {error.error_detail.source_file && (
+                    <div>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Source File:
+                      </span>
+                      <p className="text-sm font-mono mt-1">
+                        {error.error_detail.source_file}
+                      </p>
+                    </div>
+                  )}
 
-                {error.error_detail.failure_config && (
-                  <div>
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Failure Config:
-                    </span>
-                    <p className="text-sm mt-1">
-                      {error.error_detail.failure_config}
-                    </p>
-                  </div>
-                )}
+                  {error.error_detail.failure_config && (
+                    <div>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Failure Config:
+                      </span>
+                      <p className="text-sm mt-1">
+                        {error.error_detail.failure_config}
+                      </p>
+                    </div>
+                  )}
 
-                {error.error_detail.compiled_sql && (
-                  <div>
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Compiled SQL:
-                    </span>
-                    <p className="text-sm font-mono mt-1 bg-background p-2 rounded border overflow-x-auto">
-                      {error.error_detail.compiled_sql}
-                    </p>
-                  </div>
-                )}
+                  {error.error_detail.compiled_sql && (
+                    <div>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Compiled SQL:
+                      </span>
+                      <p className="text-sm font-mono mt-1 bg-background p-2 rounded border overflow-x-auto">
+                        {error.error_detail.compiled_sql}
+                      </p>
+                    </div>
+                  )}
 
-                {error.error_detail.error_message && (
-                  <div>
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Error Message:
-                    </span>
-                    <p className="text-sm mt-1 text-destructive">
-                      {error.error_detail.error_message}
-                    </p>
-                  </div>
-                )}
+                  {error.error_detail.error_message && (
+                    <div>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Error Message:
+                      </span>
+                      <p className="text-sm mt-1 text-destructive">
+                        {error.error_detail.error_message}
+                      </p>
+                    </div>
+                  )}
 
-                {error.model_name && (
-                  <div>
-                    <span className="text-xs font-medium text-muted-foreground">
-                      Model:
-                    </span>
-                    <p className="text-sm font-mono mt-1">{error.model_name}</p>
-                  </div>
-                )}
+                  {error.model_name && (
+                    <div>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Model:
+                      </span>
+                      <p className="text-sm font-mono mt-1">{error.model_name}</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Actions bar */}
+                <div className="bg-gray-100 border-t px-6 py-3 flex justify-start gap-2">
+                  <button
+                    type="button"
+                    className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-md"
+                    onClick={handleAskAssistant}
+                  >
+                    <MessageSquare className="h-4 w-4 mr-2" />
+                    Ask assistant
+                  </button>
+                </div>
               </motion.div>
             </td>
           </tr>

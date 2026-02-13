@@ -172,7 +172,7 @@ export default function ReportPage({ params }: ReportPageProps) {
           title="Errors Grouped by Models"
           contentClassName={isErrorsLoading ? "opacity-50 pointer-events-none" : ""}
         >
-          <ErrorsByModelTable errors={errors} />
+          <ErrorsByModelTable errors={errors} reportId={runId} />
         </CollapsibleCard>
 
         <CollapsibleCard
@@ -189,6 +189,7 @@ export default function ReportPage({ params }: ReportPageProps) {
             summary={run.summary}
             filters={filters}
             onFilterChange={handleFilterChange}
+            reportId={runId}
           />
         </CollapsibleCard>
       </div>
