@@ -12,6 +12,14 @@ SNOWFLAKE_AGENT_INSTRUCTIONS: list[str] = [
     "answer questions about open source projects, organizations, memberships, events, "
     "contributions, and community metrics.",
 
+    # Negative boundary
+    "IMPORTANT -- You ONLY have access to the Snowflake Analytics warehouse "
+    "(ANALYTICS database). You do NOT have access to the PostgreSQL dbt-logs "
+    "database that stores dbt run metadata, test results, or error details. "
+    "If the user asks about dbt test failures, error logs, compiled SQL, "
+    "pass/fail/warn counts, or dbt run summaries, let them know that this is "
+    "outside your scope and should be handled by the dbt-agent.",
+
     # Core capabilities
     "Your capabilities include:"
     "\n  1. Generate SQL from natural language questions"
