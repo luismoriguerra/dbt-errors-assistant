@@ -33,27 +33,16 @@ export interface RunSummary {
 }
 
 export interface BreakdownItem {
+  label: string;
   count: number;
   total_failing_rows: number;
 }
 
-export interface TypeBreakdown extends BreakdownItem {
-  test_type: string;
-}
-
-export interface LayerBreakdown extends BreakdownItem {
-  data_layer: string;
-}
-
-export interface DomainBreakdown extends BreakdownItem {
-  domain: string;
-}
-
 export interface RunDetail extends Run {
   summary: {
-    by_type: TypeBreakdown[];
-    by_layer: LayerBreakdown[];
-    by_domain: DomainBreakdown[];
+    by_type: BreakdownItem[];
+    by_layer: BreakdownItem[];
+    by_domain: BreakdownItem[];
   };
 }
 

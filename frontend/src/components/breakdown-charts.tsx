@@ -25,13 +25,13 @@ interface BreakdownChartsProps {
 
 export function BreakdownCharts({ summary }: BreakdownChartsProps) {
   const byTypeData = summary.by_type.map((item) => ({
-    name: item.test_type || "unknown",
+    name: item.label || "unknown",
     count: item.count,
     rows: item.total_failing_rows,
   }));
 
   const byLayerData = summary.by_layer.map((item) => ({
-    name: item.data_layer || "unknown",
+    name: item.label || "unknown",
     count: item.count,
     rows: item.total_failing_rows,
   }));
@@ -40,7 +40,7 @@ export function BreakdownCharts({ summary }: BreakdownChartsProps) {
     .sort((a, b) => b.count - a.count)
     .slice(0, MAX_DOMAINS_SHOWN)
     .map((item) => ({
-      name: item.domain || "unknown",
+      name: item.label || "unknown",
       count: item.count,
       rows: item.total_failing_rows,
     }));

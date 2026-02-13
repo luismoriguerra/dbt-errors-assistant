@@ -352,7 +352,9 @@ class TestClassifier:
     def _classify_layer(self, name: str, source_file: str) -> str:
         combined = f"{name} {source_file}".lower()
         for layer in self._layer_keywords:
-            if layer in combined:
+            # Use word-boundary matching to avoid false positives
+            # (e.g. "gold" should not match "goldstein")
+            if re.search(rf"(?:^|[_/\\\s]){re.escape(layer)}(?:$|[_/\\\s.])", combined):
                 return layer
         return "other"
 
@@ -360,26 +362,80 @@ class TestClassifier:
         # Try source file path first (more reliable)
         if source_file:
             parts = source_file.replace("\\", "/").split("/")
+
+            # 1. Check for known domain subdirectories
             for p in parts:
                 if p in self._domain_directories:
                     return p
-            # Fall back to folder after models/<layer>/
+
+            # 2. Try folder structure: models/<layer>/<domain>/...
+            #    Also handles: models/<domain>/<layer>/...
             if "models" in parts:
                 idx = parts.index("models")
-                if idx + 2 < len(parts):
-                    candidate = parts[idx + 2]
-                    if not candidate.endswith((".yml", ".sql")):
-                        return candidate
-                if idx + 1 < len(parts):
-                    candidate = parts[idx + 1]
-                    if not candidate.endswith((".yml", ".sql")):
-                        return candidate
+                # Collect non-leaf path segments after "models/"
+                subdirs = [
+                    p
+                    for p in parts[idx + 1 :]
+                    if not p.endswith((".yml", ".sql"))
+                ]
+                # Filter out layer keywords to isolate domain segments
+                layer_set = set(self._layer_keywords)
+                domain_candidates = [
+                    s for s in subdirs if s.lower() not in layer_set
+                ]
+                if domain_candidates:
+                    return domain_candidates[0]
 
-        # Fall back to test name heuristics
+            # 3. Try any non-root directory that isn't a layer keyword
+            #    (handles paths like tests/<domain>/... or schema/<domain>/...)
+            layer_set = set(self._layer_keywords)
+            skip_dirs = {"models", "tests", "test", "schema", "macros", "target"}
+            for p in parts:
+                lower_p = p.lower()
+                if (
+                    lower_p not in layer_set
+                    and lower_p not in skip_dirs
+                    and not p.endswith((".yml", ".sql"))
+                    and p not in (".", "..")
+                ):
+                    # Only return if it looks like a domain (not a filename)
+                    if "." not in p:
+                        return p
+
+        # Fall back to test name heuristics -- check known hints
         lower = name.lower()
         for hint in self._domain_hints:
             if hint in lower:
                 return hint
+
+        # Dynamic domain extraction from test name:
+        # Strip the test type prefix, then extract the model name segment
+        # which often encodes the domain (e.g. "not_null_silver_fact_membership__key"
+        # -> "silver_fact_membership" -> domain = "membership" after stripping layers).
+        remainder = name
+        lower_remainder = lower
+        for prefix, _ in self._test_type_prefixes:
+            if lower_remainder.startswith(prefix + "_"):
+                remainder = name[len(prefix) + 1 :]
+                lower_remainder = remainder.lower()
+                break
+
+        # Remove column suffix after "__"
+        if "__" in remainder:
+            remainder = remainder.split("__")[0]
+            lower_remainder = remainder.lower()
+
+        # Strip leading layer keywords from the remainder
+        layer_set = set(self._layer_keywords)
+        segments = lower_remainder.split("_")
+        while segments and segments[0] in layer_set:
+            segments.pop(0)
+
+        if segments:
+            # Rejoin as a candidate domain name
+            candidate = "_".join(segments)
+            if len(candidate) > 2:  # Avoid single-char or empty strings
+                return candidate
 
         return "other"
 

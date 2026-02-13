@@ -24,3 +24,4 @@ out/
 *.swp
 *.swo
 .DS_Store
+.playwright-mcp

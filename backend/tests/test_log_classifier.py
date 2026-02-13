@@ -124,9 +124,16 @@ class TestClassifyLayer:
             == "platinum"
         )
 
-    def test_other_fallback(self, classifier):
+    def test_staging_layer(self, classifier):
+        """'staging' is now a recognized layer keyword."""
         assert (
             classifier._classify_layer("my_custom_test", "models/staging/schema.yml")
+            == "staging"
+        )
+
+    def test_other_fallback(self, classifier):
+        assert (
+            classifier._classify_layer("my_custom_test", "models/custom/schema.yml")
             == "other"
         )
 
@@ -177,8 +184,13 @@ class TestClassifyDomain:
             == "stripe"
         )
 
+    def test_dynamic_domain_from_name(self, classifier):
+        """Dynamic extraction from test name when no hint or source_file."""
+        assert classifier._classify_domain("test_x", "") == "test_x"
+
     def test_other_fallback(self, classifier):
-        assert classifier._classify_domain("test_x", "") == "other"
+        """Returns 'other' when name is too short for dynamic extraction."""
+        assert classifier._classify_domain("ab", "") == "other"
 
     def test_domain_hint_membership(self, classifier):
         assert (

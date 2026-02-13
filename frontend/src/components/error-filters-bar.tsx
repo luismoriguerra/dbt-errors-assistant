@@ -25,9 +25,9 @@ export function ErrorFiltersBar({
   onFilterChange,
   errorCount,
 }: ErrorFiltersBarProps) {
-  const testTypes = [...new Set(summary.by_type.map((t) => t.test_type))];
-  const dataLayers = [...new Set(summary.by_layer.map((l) => l.data_layer))];
-  const domains = [...new Set(summary.by_domain.map((d) => d.domain))];
+  const testTypes = [...new Set(summary.by_type.map((t) => t.label))];
+  const dataLayers = [...new Set(summary.by_layer.map((l) => l.label))];
+  const domains = [...new Set(summary.by_domain.map((d) => d.label))];
 
   const handleFilterChange = (key: keyof ErrorFilters, value: string) => {
     onFilterChange({
