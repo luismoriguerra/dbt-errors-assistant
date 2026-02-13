@@ -5,6 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 
 import { UploadForm } from "@/components/upload-form";
+import { ParserInfo } from "@/components/parser-info";
 import { RunSummaryCards } from "@/components/run-summary-cards";
 import { RunsList } from "@/components/runs-list";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ export default function HomePage() {
       <section className="mb-12">
         <h2 className="text-xl font-semibold mb-4">Upload Log File</h2>
         <UploadForm onUploadComplete={handleUploadComplete} />
+        <ParserInfo />
       </section>
 
       {lastUpload && (
