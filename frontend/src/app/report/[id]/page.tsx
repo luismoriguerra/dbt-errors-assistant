@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { use } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ChevronDown, Loader2, MessageSquare } from "lucide-react";
+import { ArrowLeft, Loader2, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Card, CardContent } from "@/components/ui/card";
+import { CollapsibleCard } from "@/components/ui/collapsible-card";
 import { RunMetadataCard } from "@/components/run-metadata-card";
 import { BreakdownCharts } from "@/components/breakdown-charts";
 import { ErrorsTable } from "@/components/errors-table";
@@ -160,85 +160,37 @@ export default function ReportPage({ params }: ReportPageProps) {
       </div>
 
       <div className="space-y-8">
-        <Collapsible defaultOpen>
-          <Card>
-            <CollapsibleTrigger asChild>
-              <CardHeader className="group cursor-pointer select-none hover:bg-muted/50 transition-colors">
-                <CardTitle className="flex items-center justify-between">
-                  Run Metadata
-                  <ChevronDown className="h-5 w-5 text-muted-foreground transition-transform duration-200 group-data-[state=closed]:-rotate-90" />
-                </CardTitle>
-              </CardHeader>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent>
-                <RunMetadataCard run={run} />
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
+        <CollapsibleCard title="Run Metadata">
+          <RunMetadataCard run={run} />
+        </CollapsibleCard>
 
-        <Collapsible defaultOpen>
-          <Card>
-            <CollapsibleTrigger asChild>
-              <CardHeader className="group cursor-pointer select-none hover:bg-muted/50 transition-colors">
-                <CardTitle className="flex items-center justify-between">
-                  Error Breakdown
-                  <ChevronDown className="h-5 w-5 text-muted-foreground transition-transform duration-200 group-data-[state=closed]:-rotate-90" />
-                </CardTitle>
-              </CardHeader>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent>
-                <BreakdownCharts summary={run.summary} />
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
+        <CollapsibleCard title="Error Breakdown">
+          <BreakdownCharts summary={run.summary} />
+        </CollapsibleCard>
 
-        <Collapsible defaultOpen>
-          <Card>
-            <CollapsibleTrigger asChild>
-              <CardHeader className="group cursor-pointer select-none hover:bg-muted/50 transition-colors">
-                <CardTitle className="flex items-center justify-between">
-                  Errors Grouped by Models
-                  <ChevronDown className="h-5 w-5 text-muted-foreground transition-transform duration-200 group-data-[state=closed]:-rotate-90" />
-                </CardTitle>
-              </CardHeader>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent className={isErrorsLoading ? "opacity-50 pointer-events-none" : ""}>
-                <ErrorsByModelTable errors={errors} />
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
+        <CollapsibleCard
+          title="Errors Grouped by Models"
+          contentClassName={isErrorsLoading ? "opacity-50 pointer-events-none" : ""}
+        >
+          <ErrorsByModelTable errors={errors} />
+        </CollapsibleCard>
 
-        <Collapsible defaultOpen>
-          <Card>
-            <CollapsibleTrigger asChild>
-              <CardHeader className="group cursor-pointer select-none hover:bg-muted/50 transition-colors">
-                <CardTitle className="flex items-center justify-between">
-                  <span className="flex items-center gap-2">
-                    Error Details
-                    {isErrorsLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-                  </span>
-                  <ChevronDown className="h-5 w-5 text-muted-foreground transition-transform duration-200 group-data-[state=closed]:-rotate-90" />
-                </CardTitle>
-              </CardHeader>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <CardContent className={isErrorsLoading ? "opacity-50" : ""}>
-                <ErrorsTable
-                  errors={errors}
-                  summary={run.summary}
-                  filters={filters}
-                  onFilterChange={handleFilterChange}
-                />
-              </CardContent>
-            </CollapsibleContent>
-          </Card>
-        </Collapsible>
+        <CollapsibleCard
+          title={
+            <span className="flex items-center gap-2">
+              Error Details
+              {isErrorsLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+            </span>
+          }
+          contentClassName={isErrorsLoading ? "opacity-50" : ""}
+        >
+          <ErrorsTable
+            errors={errors}
+            summary={run.summary}
+            filters={filters}
+            onFilterChange={handleFilterChange}
+          />
+        </CollapsibleCard>
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
 /**
- * Centralized fetch wrapper with consistent error handling
+ * Centralized fetch wrapper with consistent error handling.
+ *
+ * Supports both JSON and FormData request bodies automatically.
  */
 
 import { API_BASE_URL } from "@/lib/constants";
@@ -21,7 +23,10 @@ interface FetchOptions extends RequestInit {
 }
 
 /**
- * Fetch wrapper with consistent error handling, timeouts, and JSON parsing
+ * Fetch wrapper with consistent error handling, timeouts, and JSON parsing.
+ *
+ * Automatically detects FormData bodies and skips Content-Type header
+ * so the browser can set the correct multipart boundary.
  */
 export async function apiFetch<T>(
   path: string,
@@ -76,12 +81,5 @@ export async function apiFetch<T>(
   }
 }
 
-/**
- * Helper to format file sizes for display
- */
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
-}
+// Re-export formatFileSize from its new home for backwards compatibility
+export { formatFileSize } from "@/lib/utils";

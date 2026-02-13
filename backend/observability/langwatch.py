@@ -30,7 +30,12 @@ def log_workflow_event(
 
     Provides an audit trail alongside LangWatch traces so operators
     can correlate run-level events with LLM-level spans.
+
+    .. note::
+        Currently unused -- reserved for future workflow-level audit logging
+        (e.g. log parsing events, agent delegation decisions).
     """
+    # TODO: wire into workflow pipeline (upload events, agent delegation, etc.)
     logger.info(
         json.dumps(
             {

@@ -5,6 +5,7 @@ Provides tools that let the agent search for and retrieve dbt model SQL files,
 schema YAML files, macros, and other project files to enrich error debugging context.
 """
 
+import functools
 import logging
 import re
 from functools import lru_cache
@@ -14,6 +15,48 @@ from github import Auth, Github, GithubException
 from config import GITHUB_DEFAULT_BRANCH, GITHUB_REPO, GITHUB_TOKEN
 
 logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Exceptions
+# ---------------------------------------------------------------------------
+
+
+class ModelNotFoundError(Exception):
+    """Raised when a dbt model file cannot be found in the repository."""
+
+
+# ---------------------------------------------------------------------------
+# Error-handling decorator
+# ---------------------------------------------------------------------------
+
+
+def github_error_handler(operation: str):
+    """Decorator that wraps GitHub tool functions with standard error handling.
+
+    Catches GithubException and general exceptions, logs them, and returns
+    a user-friendly error string instead of raising.
+    """
+
+    def decorator(fn):
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            try:
+                return fn(*args, **kwargs)
+            except ModelNotFoundError as exc:
+                return str(exc)
+            except GithubException as exc:
+                if exc.status == 404:
+                    return f"Not found during {operation} in {GITHUB_REPO}."
+                logger.error("GitHub %s failed: %s", operation, exc)
+                return f"Error during {operation}: {exc.data.get('message', str(exc))}"
+            except Exception as exc:
+                logger.error("GitHub %s failed: %s", operation, exc)
+                return f"Error during {operation}: {exc}"
+
+        return wrapper
+
+    return decorator
 
 
 # ---------------------------------------------------------------------------
@@ -45,6 +88,7 @@ def _get_repo():
 # ---------------------------------------------------------------------------
 
 
+@github_error_handler("file search")
 def github_search_files(query: str) -> str:
     """Search the dbt GitHub repository for files matching a query string.
 
@@ -57,29 +101,22 @@ def github_search_files(query: str) -> str:
     Returns:
         A formatted string listing matching file paths, or an error message.
     """
-    try:
-        client = _get_github_client()
-        # Scope search to the configured repo
-        search_query = f"{query} repo:{GITHUB_REPO}"
-        results = client.search_code(query=search_query)
+    client = _get_github_client()
+    search_query = f"{query} repo:{GITHUB_REPO}"
+    results = client.search_code(query=search_query)
 
-        matches = []
-        for item in results[:15]:  # Cap at 15 results to keep context manageable
-            matches.append(f"- {item.path}  (score: {item.score})")
+    matches = []
+    for item in results[:15]:  # Cap at 15 results to keep context manageable
+        matches.append(f"- {item.path}  (score: {item.score})")
 
-        if not matches:
-            return f"No files found matching '{query}' in {GITHUB_REPO}."
+    if not matches:
+        return f"No files found matching '{query}' in {GITHUB_REPO}."
 
-        header = f"Found {len(matches)} file(s) matching '{query}' in {GITHUB_REPO}:\n"
-        return header + "\n".join(matches)
-    except GithubException as exc:
-        logger.error("GitHub search failed: %s", exc)
-        return f"Error searching GitHub: {exc.data.get('message', str(exc))}"
-    except Exception as exc:
-        logger.error("GitHub search failed: %s", exc)
-        return f"Error searching GitHub: {exc}"
+    header = f"Found {len(matches)} file(s) matching '{query}' in {GITHUB_REPO}:\n"
+    return header + "\n".join(matches)
 
 
+@github_error_handler("file fetch")
 def github_fetch_file(file_path: str) -> str:
     """Fetch a file from the dbt GitHub repository by its exact path.
 
@@ -92,32 +129,24 @@ def github_fetch_file(file_path: str) -> str:
     Returns:
         The file content as a string, or an error message if the file is not found.
     """
-    try:
-        repo = _get_repo()
-        content = repo.get_contents(file_path, ref=GITHUB_DEFAULT_BRANCH)
+    repo = _get_repo()
+    content = repo.get_contents(file_path, ref=GITHUB_DEFAULT_BRANCH)
 
-        # get_contents can return a list for directories
-        if isinstance(content, list):
-            entries = [f"- {c.path}  ({'dir' if c.type == 'dir' else c.type})" for c in content]
-            return f"'{file_path}' is a directory with {len(entries)} entries:\n" + "\n".join(entries)
+    # get_contents can return a list for directories
+    if isinstance(content, list):
+        entries = [f"- {c.path}  ({'dir' if c.type == 'dir' else c.type})" for c in content]
+        return f"'{file_path}' is a directory with {len(entries)} entries:\n" + "\n".join(entries)
 
-        decoded = content.decoded_content.decode("utf-8")
-        return (
-            f"File: {content.path}\n"
-            f"URL: {content.html_url}\n"
-            f"---\n"
-            f"{decoded}"
-        )
-    except GithubException as exc:
-        if exc.status == 404:
-            return f"File not found: '{file_path}' in {GITHUB_REPO} (branch: {GITHUB_DEFAULT_BRANCH})."
-        logger.error("GitHub fetch failed: %s", exc)
-        return f"Error fetching file from GitHub: {exc.data.get('message', str(exc))}"
-    except Exception as exc:
-        logger.error("GitHub fetch failed: %s", exc)
-        return f"Error fetching file from GitHub: {exc}"
+    decoded = content.decoded_content.decode("utf-8")
+    return (
+        f"File: {content.path}\n"
+        f"URL: {content.html_url}\n"
+        f"---\n"
+        f"{decoded}"
+    )
 
 
+@github_error_handler("model fetch")
 def github_fetch_model(model_name: str) -> str:
     """Fetch a dbt model SQL file from the GitHub repository by model name.
 
@@ -130,50 +159,44 @@ def github_fetch_model(model_name: str) -> str:
     Returns:
         The SQL content of the model file, or an error message if not found.
     """
-    try:
-        client = _get_github_client()
-        search_query = f"filename:{model_name}.sql repo:{GITHUB_REPO}"
-        results = client.search_code(query=search_query)
+    client = _get_github_client()
+    search_query = f"filename:{model_name}.sql repo:{GITHUB_REPO}"
+    results = client.search_code(query=search_query)
 
-        matches = list(results[:5])
-        if not matches:
-            return (
-                f"No model file found for '{model_name}' in {GITHUB_REPO}. "
-                f"Try using github_search_files with a broader query."
-            )
-
-        # Prefer exact filename match
-        exact = [m for m in matches if m.name == f"{model_name}.sql"]
-        best = exact[0] if exact else matches[0]
-
-        # Fetch the full file content
-        repo = _get_repo()
-        content = repo.get_contents(best.path, ref=GITHUB_DEFAULT_BRANCH)
-        decoded = content.decoded_content.decode("utf-8")
-
-        result = (
-            f"Model: {model_name}\n"
-            f"Path: {content.path}\n"
-            f"URL: {content.html_url}\n"
-            f"---\n"
-            f"{decoded}"
+    matches = list(results[:5])
+    if not matches:
+        raise ModelNotFoundError(
+            f"No model file found for '{model_name}' in {GITHUB_REPO}. "
+            f"Try using github_search_files with a broader query."
         )
 
-        # If there were other matches, mention them
-        if len(matches) > 1:
-            others = [m.path for m in matches if m.path != best.path]
-            if others:
-                result += f"\n\n---\nOther matches: {', '.join(others)}"
+    # Prefer exact filename match
+    exact = [m for m in matches if m.name == f"{model_name}.sql"]
+    best = exact[0] if exact else matches[0]
 
-        return result
-    except GithubException as exc:
-        logger.error("GitHub model fetch failed: %s", exc)
-        return f"Error fetching model from GitHub: {exc.data.get('message', str(exc))}"
-    except Exception as exc:
-        logger.error("GitHub model fetch failed: %s", exc)
-        return f"Error fetching model from GitHub: {exc}"
+    # Fetch the full file content
+    repo = _get_repo()
+    content = repo.get_contents(best.path, ref=GITHUB_DEFAULT_BRANCH)
+    decoded = content.decoded_content.decode("utf-8")
+
+    result = (
+        f"Model: {model_name}\n"
+        f"Path: {content.path}\n"
+        f"URL: {content.html_url}\n"
+        f"---\n"
+        f"{decoded}"
+    )
+
+    # If there were other matches, mention them
+    if len(matches) > 1:
+        others = [m.path for m in matches if m.path != best.path]
+        if others:
+            result += f"\n\n---\nOther matches: {', '.join(others)}"
+
+    return result
 
 
+@github_error_handler("dependency analysis")
 def github_get_dependencies(model_name: str) -> str:
     """Fetch a dbt model and parse its ref() and source() dependencies.
 
@@ -186,11 +209,9 @@ def github_get_dependencies(model_name: str) -> str:
     Returns:
         A formatted string listing the model's upstream refs and sources, or an error message.
     """
-    # First, fetch the model content
+    # Fetch model content -- raises ModelNotFoundError if not found,
+    # which the decorator converts to a user-friendly string.
     model_content = github_fetch_model(model_name)
-
-    if model_content.startswith("No model file found") or model_content.startswith("Error"):
-        return model_content
 
     # Extract the SQL portion (after the --- separator)
     parts = model_content.split("---\n", 2)

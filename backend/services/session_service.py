@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from db.tables.session_report_map import SessionReportMapTable
+from services.utils import epoch_to_iso
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +20,7 @@ TEAM_ID = "dbt-team"
 def create_session_report_mapping(
     db: Session, session_id: str, report_id: int
 ) -> None:
-    """Register a session→report mapping (idempotent via ON CONFLICT DO NOTHING)."""
+    """Register a session->report mapping (idempotent via ON CONFLICT DO NOTHING)."""
     stmt = (
         pg_insert(SessionReportMapTable)
         .values(session_id=session_id, report_id=report_id)
@@ -27,7 +28,7 @@ def create_session_report_mapping(
     )
     db.execute(stmt)
     db.commit()
-    logger.info("Mapped session %s → report %d", session_id, report_id)
+    logger.info("Mapped session %s -> report %d", session_id, report_id)
 
 
 def get_session_ids_for_report(db: Session, report_id: int) -> list[str]:
@@ -40,20 +41,18 @@ def get_session_ids_for_report(db: Session, report_id: int) -> list[str]:
     return list(rows)
 
 
-async def get_sessions_for_report(
+def get_sessions_for_report(
     db: Session, report_id: int, *, limit: int = 10, offset: int = 0
 ) -> dict[str, Any]:
     """Return paginated session entries for a report by joining
     our mapping table with the agno_sessions table directly.
 
-    This queries the database directly instead of using the AgentOS HTTP API
-    because the /sessions endpoint doesn't properly filter by team_id.
+    Raw SQL is used here because ``agno_sessions`` is an internal AgentOS
+    table without an ORM model in our codebase, and the AgentOS HTTP API
+    ``/sessions`` endpoint does not properly filter by team_id.
 
     Returns ``{"sessions": [...], "total": int}``.
     """
-    from datetime import datetime, timezone
-
-    # --- total count ---
     count_query = text("""
         SELECT COUNT(*)
         FROM agno_sessions s
@@ -61,7 +60,6 @@ async def get_sessions_for_report(
         WHERE m.report_id = :report_id
     """)
 
-    # --- paginated data, sorted by most-recent activity ---
     data_query = text("""
         SELECT
             s.session_id,
@@ -84,15 +82,6 @@ async def get_sessions_for_report(
         )
         rows = result.fetchall()
 
-        def epoch_to_iso(epoch_val: int | None) -> str | None:
-            if epoch_val is None:
-                return None
-            # Auto-detect seconds vs milliseconds:
-            # Values > 1e12 are milliseconds (post-2001 in ms)
-            if epoch_val > 1e12:
-                epoch_val = epoch_val / 1000
-            return datetime.fromtimestamp(epoch_val, tz=timezone.utc).isoformat()
-
         sessions = [
             {
                 "session_id": row[0],
@@ -110,14 +99,14 @@ async def get_sessions_for_report(
         return {"sessions": [], "total": 0}
 
 
-async def get_session_runs(
+def get_session_runs(
     db: Session, session_id: str
 ) -> list[dict[str, Any]]:
     """Fetch session runs/messages from the database.
-    
-    This queries the database directly instead of using the AgentOS HTTP API
-    because the /sessions/{id}/runs endpoint returns 404 for team sessions.
-    
+
+    Raw SQL is used because ``agno_sessions`` is an internal AgentOS table,
+    and the ``/sessions/{id}/runs`` API endpoint returns 404 for team sessions.
+
     Returns a list of runs, each containing messages.
     """
     query = text("""
@@ -125,14 +114,14 @@ async def get_session_runs(
         FROM agno_sessions
         WHERE session_id = :session_id
     """)
-    
+
     try:
         result = db.execute(query, {"session_id": session_id})
         row = result.fetchone()
-        
+
         if not row or row[0] is None:
             return []
-        
+
         runs = row[0]  # This is already a Python list from JSONB
         return runs if isinstance(runs, list) else []
     except Exception:

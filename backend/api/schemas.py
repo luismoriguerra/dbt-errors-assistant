@@ -2,9 +2,10 @@
 Pydantic response models for the DBT Debug Agent API.
 """
 
+from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_serializer
 
 
 # ---------------------------------------------------------------------------
@@ -32,6 +33,10 @@ class UploadResponse(BaseModel):
 
 
 class RunSummaryItem(BaseModel):
+    """Summary of a single dbt run. Supports ``model_validate(orm_obj, from_attributes=True)``."""
+
+    model_config = {"from_attributes": True}
+
     run_id: int
     log_file: str
     run_timestamp: Optional[str] = None
@@ -44,7 +49,11 @@ class RunSummaryItem(BaseModel):
     total_error: Optional[int] = None
     total_skip: Optional[int] = None
     execution_secs: Optional[float] = None
-    imported_at: Optional[str] = None
+    imported_at: Optional[datetime] = None
+
+    @field_serializer("imported_at")
+    def serialize_imported_at(self, v: Optional[datetime]) -> Optional[str]:
+        return v.isoformat() if v else None
 
 
 class RunListResponse(BaseModel):
@@ -79,6 +88,8 @@ class RunDetailResponse(RunSummaryItem):
 
 
 class ErrorDetailInfo(BaseModel):
+    model_config = {"from_attributes": True}
+
     source_file: Optional[str] = None
     failure_config: Optional[str] = None
     compiled_sql: Optional[str] = None
@@ -86,6 +97,8 @@ class ErrorDetailInfo(BaseModel):
 
 
 class ErrorItem(BaseModel):
+    model_config = {"from_attributes": True}
+
     result_id: int
     test_name: str
     status: str

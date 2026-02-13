@@ -61,7 +61,7 @@ export function AssistantSidebar({
     async function load() {
       setIsLoading(true);
       try {
-        const data = await getAgentSessions(teamId, reportId, PAGE_SIZE, 0);
+        const data = await getAgentSessions(reportId, PAGE_SIZE, 0);
         if (!cancelled) {
           setSessions(data.sessions);
           setTotal(data.total);
@@ -84,7 +84,6 @@ export function AssistantSidebar({
     setIsLoadingMore(true);
     try {
       const data = await getAgentSessions(
-        teamId,
         reportId,
         PAGE_SIZE,
         sessions.length
@@ -96,7 +95,7 @@ export function AssistantSidebar({
     } finally {
       setIsLoadingMore(false);
     }
-  }, [teamId, reportId, sessions.length]);
+  }, [reportId, sessions.length]);
 
   const handleDelete = async (
     e: React.MouseEvent,

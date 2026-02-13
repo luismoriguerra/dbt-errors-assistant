@@ -8,12 +8,18 @@ from typing import Any, Optional
 from sqlalchemy import and_, func
 from sqlalchemy.orm import Session
 
-logger = logging.getLogger(__name__)
-
+from api.schemas import (
+    BreakdownItem,
+    ErrorDetailInfo,
+    ErrorItem,
+    RunSummaryItem,
+)
+from db.tables.dbt_error_details import DbtErrorDetailsTable
 from db.tables.dbt_runs import DbtRunsTable
 from db.tables.dbt_test_results import DbtTestResultsTable
-from db.tables.dbt_error_details import DbtErrorDetailsTable
-from services.log_parser import RunMetadata, TestResult, ErrorDetail
+from services.log_parser import ErrorDetail, RunMetadata, TestResult
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -21,28 +27,9 @@ from services.log_parser import RunMetadata, TestResult, ErrorDetail
 # ---------------------------------------------------------------------------
 
 
-def _run_to_dict(run: DbtRunsTable) -> dict[str, Any]:
-    """Serialize a DbtRunsTable row to a plain dict."""
-    return {
-        "run_id": run.run_id,
-        "log_file": run.log_file,
-        "run_timestamp": run.run_timestamp,
-        "dbt_target": run.dbt_target,
-        "total_models": run.total_models,
-        "total_tests": run.total_tests,
-        "total_pass": run.total_pass,
-        "total_fail": run.total_fail,
-        "total_warn": run.total_warn,
-        "total_error": run.total_error,
-        "total_skip": run.total_skip,
-        "execution_secs": run.execution_secs,
-        "imported_at": run.imported_at.isoformat() if run.imported_at else None,
-    }
-
-
 def _get_failure_breakdown(
     db: Session, run_id: int, column: Any
-) -> list[dict[str, Any]]:
+) -> list[BreakdownItem]:
     """Get a count + total_failing_rows breakdown grouped by *column*."""
     rows = (
         db.query(
@@ -56,11 +43,7 @@ def _get_failure_breakdown(
         .all()
     )
     return [
-        {
-            "label": row[0],
-            "count": row[1],
-            "total_failing_rows": row[2] or 0,
-        }
+        BreakdownItem(label=row[0], count=row[1], total_failing_rows=row[2] or 0)
         for row in rows
     ]
 
@@ -92,7 +75,6 @@ def store_run(
     Returns:
         The run_id of the inserted run.
     """
-    # Insert run metadata
     run = DbtRunsTable(
         log_file=meta.log_file,
         run_timestamp=meta.run_timestamp,
@@ -156,7 +138,7 @@ def store_run(
 
 def get_runs(
     db: Session, skip: int = 0, limit: int = 50
-) -> list[dict[str, Any]]:
+) -> list[RunSummaryItem]:
     """Get all runs with summary stats (paginated)."""
     runs = (
         db.query(DbtRunsTable)
@@ -165,7 +147,7 @@ def get_runs(
         .limit(limit)
         .all()
     )
-    return [_run_to_dict(r) for r in runs]
+    return [RunSummaryItem.model_validate(r) for r in runs]
 
 
 def get_runs_total(db: Session) -> int:
@@ -179,17 +161,11 @@ def get_run(db: Session, run_id: int) -> Optional[dict[str, Any]]:
     if not run:
         return None
 
-    result = _run_to_dict(run)
+    result = RunSummaryItem.model_validate(run).model_dump()
     result["summary"] = {
-        "by_type": _get_failure_breakdown(
-            db, run_id, DbtTestResultsTable.test_type
-        ),
-        "by_layer": _get_failure_breakdown(
-            db, run_id, DbtTestResultsTable.data_layer
-        ),
-        "by_domain": _get_failure_breakdown(
-            db, run_id, DbtTestResultsTable.domain
-        ),
+        "by_type": _get_failure_breakdown(db, run_id, DbtTestResultsTable.test_type),
+        "by_layer": _get_failure_breakdown(db, run_id, DbtTestResultsTable.data_layer),
+        "by_domain": _get_failure_breakdown(db, run_id, DbtTestResultsTable.domain),
     }
     return result
 
@@ -203,12 +179,12 @@ def get_run_errors(
     domain: Optional[str] = None,
     skip: int = 0,
     limit: int = 100,
-) -> list[dict[str, Any]]:
+) -> list[ErrorItem]:
     """
     Get errors for a run with optional filtering using a SQL JOIN.
 
     Returns:
-        List of error dicts with joined error details (paginated).
+        List of ErrorItem models with joined error details (paginated).
     """
     query = (
         db.query(DbtTestResultsTable, DbtErrorDetailsTable)
@@ -244,29 +220,11 @@ def get_run_errors(
         .all()
     )
 
-    results: list[dict[str, Any]] = []
+    results: list[ErrorItem] = []
     for test_result, error_detail in rows:
-        item: dict[str, Any] = {
-            "result_id": test_result.result_id,
-            "test_name": test_result.test_name,
-            "status": test_result.status,
-            "failure_count": test_result.failure_count,
-            "duration_secs": test_result.duration_secs,
-            "test_type": test_result.test_type,
-            "data_layer": test_result.data_layer,
-            "domain": test_result.domain,
-            "model_name": test_result.model_name,
-            "sequence_num": test_result.sequence_num,
-            "timestamp": test_result.timestamp,
-            "error_detail": None,
-        }
+        item = ErrorItem.model_validate(test_result)
         if error_detail is not None:
-            item["error_detail"] = {
-                "source_file": error_detail.source_file,
-                "failure_config": error_detail.failure_config,
-                "compiled_sql": error_detail.compiled_sql,
-                "error_message": error_detail.error_message,
-            }
+            item.error_detail = ErrorDetailInfo.model_validate(error_detail)
         results.append(item)
 
     return results

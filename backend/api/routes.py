@@ -206,7 +206,7 @@ async def list_report_sessions(
         raise HTTPException(
             status_code=404, detail=f"Run {report_id} not found"
         )
-    return await get_sessions_for_report(db, report_id, limit=limit, offset=offset)
+    return get_sessions_for_report(db, report_id, limit=limit, offset=offset)
 
 
 @router.get("/sessions/{session_id}/runs")
@@ -220,5 +220,4 @@ async def get_session_runs_endpoint(
     This bypasses the AgentOS /sessions/{id}/runs endpoint which doesn't
     work correctly for team sessions.
     """
-    runs = await get_session_runs(db, session_id)
-    return runs
+    return get_session_runs(db, session_id)

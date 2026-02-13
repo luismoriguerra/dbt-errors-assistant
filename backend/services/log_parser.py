@@ -359,61 +359,70 @@ class TestClassifier:
         return "other"
 
     def _classify_domain(self, name: str, source_file: str) -> str:
-        # Try source file path first (more reliable)
-        if source_file:
-            parts = source_file.replace("\\", "/").split("/")
+        """Classify the business domain using a chain of strategies."""
+        return (
+            self._domain_from_source_path(source_file)
+            or self._domain_from_name_hints(name)
+            or self._domain_from_name_dynamic(name)
+            or "other"
+        )
 
-            # 1. Check for known domain subdirectories
-            for p in parts:
-                if p in self._domain_directories:
-                    return p
+    def _domain_from_source_path(self, source_file: str) -> Optional[str]:
+        """Try to extract domain from source file path (most reliable)."""
+        if not source_file:
+            return None
 
-            # 2. Try folder structure: models/<layer>/<domain>/...
-            #    Also handles: models/<domain>/<layer>/...
-            if "models" in parts:
-                idx = parts.index("models")
-                # Collect non-leaf path segments after "models/"
-                subdirs = [
-                    p
-                    for p in parts[idx + 1 :]
-                    if not p.endswith((".yml", ".sql"))
-                ]
-                # Filter out layer keywords to isolate domain segments
-                layer_set = set(self._layer_keywords)
-                domain_candidates = [
-                    s for s in subdirs if s.lower() not in layer_set
-                ]
-                if domain_candidates:
-                    return domain_candidates[0]
+        parts = source_file.replace("\\", "/").split("/")
+        layer_set = set(self._layer_keywords)
 
-            # 3. Try any non-root directory that isn't a layer keyword
-            #    (handles paths like tests/<domain>/... or schema/<domain>/...)
-            layer_set = set(self._layer_keywords)
-            skip_dirs = {"models", "tests", "test", "schema", "macros", "target"}
-            for p in parts:
-                lower_p = p.lower()
-                if (
-                    lower_p not in layer_set
-                    and lower_p not in skip_dirs
-                    and not p.endswith((".yml", ".sql"))
-                    and p not in (".", "..")
-                ):
-                    # Only return if it looks like a domain (not a filename)
-                    if "." not in p:
-                        return p
+        # 1. Check for known domain subdirectories
+        for p in parts:
+            if p in self._domain_directories:
+                return p
 
-        # Fall back to test name heuristics -- check known hints
+        # 2. Try folder structure: models/<layer>/<domain>/...
+        if "models" in parts:
+            idx = parts.index("models")
+            subdirs = [
+                p for p in parts[idx + 1 :]
+                if not p.endswith((".yml", ".sql"))
+            ]
+            domain_candidates = [
+                s for s in subdirs if s.lower() not in layer_set
+            ]
+            if domain_candidates:
+                return domain_candidates[0]
+
+        # 3. Try any non-root directory that isn't a layer or structural keyword
+        skip_dirs = {"models", "tests", "test", "schema", "macros", "target"}
+        for p in parts:
+            lower_p = p.lower()
+            if (
+                lower_p not in layer_set
+                and lower_p not in skip_dirs
+                and not p.endswith((".yml", ".sql"))
+                and p not in (".", "..")
+                and "." not in p
+            ):
+                return p
+
+        return None
+
+    def _domain_from_name_hints(self, name: str) -> Optional[str]:
+        """Match known domain hints in the lowercased test name."""
         lower = name.lower()
         for hint in self._domain_hints:
             if hint in lower:
                 return hint
+        return None
 
-        # Dynamic domain extraction from test name:
-        # Strip the test type prefix, then extract the model name segment
-        # which often encodes the domain (e.g. "not_null_silver_fact_membership__key"
-        # -> "silver_fact_membership" -> domain = "membership" after stripping layers).
+    def _domain_from_name_dynamic(self, name: str) -> Optional[str]:
+        """Dynamically extract domain by stripping test-type prefix and layer keywords."""
+        lower = name.lower()
         remainder = name
         lower_remainder = lower
+
+        # Strip the test type prefix
         for prefix, _ in self._test_type_prefixes:
             if lower_remainder.startswith(prefix + "_"):
                 remainder = name[len(prefix) + 1 :]
@@ -432,12 +441,11 @@ class TestClassifier:
             segments.pop(0)
 
         if segments:
-            # Rejoin as a candidate domain name
             candidate = "_".join(segments)
-            if len(candidate) > 2:  # Avoid single-char or empty strings
+            if len(candidate) > 2:
                 return candidate
 
-        return "other"
+        return None
 
     def _extract_model(self, name: str, _test_type: str) -> str:
         # Unit tests: "model::test_name" -> model

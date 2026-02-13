@@ -44,9 +44,10 @@ export default function AssistantPage({ params }: AssistantPageProps) {
   useEffect(() => {
     if (sessionParam) {
       setSessionId(sessionParam);
-      loadSession(sessionParam, TEAM_ID);
+      loadSession(sessionParam);
       isFirstMessageRef.current = false; // Session already has messages
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Run only on mount
 
   // Prepend context to the first message of a session
@@ -89,7 +90,7 @@ export default function AssistantPage({ params }: AssistantPageProps) {
     async (selectedSessionId: string) => {
       setSessionParam(selectedSessionId);
       setSessionId(selectedSessionId);
-      await loadSession(selectedSessionId, TEAM_ID);
+      await loadSession(selectedSessionId);
     },
     [setSessionParam, setSessionId, loadSession]
   );
