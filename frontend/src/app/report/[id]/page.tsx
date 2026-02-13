@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { use } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, MessageSquare } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RunMetadataCard } from "@/components/run-metadata-card";
 import { BreakdownCharts } from "@/components/breakdown-charts";
 import { ErrorsTable } from "@/components/errors-table";
+import { ErrorsByModelTable } from "@/components/errors-by-model-table";
 import { getRun, getRunErrors } from "@/lib/api";
 import type { RunDetail, ErrorRow, ErrorFilters } from "@/types/dbt";
 
@@ -92,6 +93,14 @@ export default function ReportPage({ params }: ReportPageProps) {
           </Button>
         </Link>
         <h1 className="text-2xl font-bold">Run Report</h1>
+        <div className="ml-auto">
+          <Link href={`/report/${id}/assistant`}>
+            <Button variant="default" size="sm">
+              <MessageSquare className="h-4 w-4 mr-2" />
+              Ask Assistant
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <div className="space-y-8">
@@ -103,6 +112,15 @@ export default function ReportPage({ params }: ReportPageProps) {
           </CardHeader>
           <CardContent>
             <BreakdownCharts summary={run.summary} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Errors Grouped by Models</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ErrorsByModelTable errors={errors} />
           </CardContent>
         </Card>
 

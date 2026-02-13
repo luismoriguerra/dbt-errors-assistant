@@ -87,3 +87,56 @@ export async function getRunErrors(
 
   return response.json();
 }
+
+// ---------------------------------------------------------------------------
+// AgentOS API functions
+// ---------------------------------------------------------------------------
+
+export interface AgentDetails {
+  agent_id: string;
+  name?: string;
+  db_id?: string;
+  model?: { provider?: string; name?: string; id?: string };
+}
+
+export interface SessionEntry {
+  session_id: string;
+  session_name: string;
+  created_at: number;
+  updated_at?: number;
+}
+
+/**
+ * List agents available in AgentOS
+ */
+export async function getAgents(): Promise<AgentDetails[]> {
+  const response = await fetch(`${API_BASE_URL}/agents`);
+  if (!response.ok) throw new Error("Failed to fetch agents");
+  return response.json();
+}
+
+/**
+ * Get sessions for an agent from AgentOS
+ */
+export async function getAgentSessions(
+  agentId: string
+): Promise<SessionEntry[]> {
+  const response = await fetch(
+    `${API_BASE_URL}/sessions?agent_id=${agentId}`
+  );
+  if (!response.ok) throw new Error("Failed to fetch sessions");
+  const data = await response.json();
+  // AgentOS returns { data: [...], meta: {...} }
+  return Array.isArray(data) ? data : data.data || [];
+}
+
+/**
+ * Delete a session from AgentOS
+ */
+export async function deleteSession(sessionId: string): Promise<void> {
+  const response = await fetch(
+    `${API_BASE_URL}/sessions/${sessionId}`,
+    { method: "DELETE" }
+  );
+  if (!response.ok) throw new Error("Failed to delete session");
+}
