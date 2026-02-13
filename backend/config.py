@@ -52,3 +52,10 @@ LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO").upper()
 # Upload limits
 # ---------------------------------------------------------------------------
 MAX_UPLOAD_BYTES: int = int(os.getenv("MAX_UPLOAD_BYTES", str(50 * 1024 * 1024)))  # 50 MB
+
+# ---------------------------------------------------------------------------
+# GitHub (private repo access for dbt model context)
+# ---------------------------------------------------------------------------
+GITHUB_TOKEN: str = os.getenv("GITHUB_TOKEN", "")
+GITHUB_REPO: str = os.getenv("GITHUB_REPO", "linuxfoundation/lf-dbt")
+GITHUB_DEFAULT_BRANCH: str = os.getenv("GITHUB_DEFAULT_BRANCH", "main")
