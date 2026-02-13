@@ -3,6 +3,7 @@ Application entry point -- composes agent, FastAPI app, and AgentOS.
 """
 
 import logging
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
@@ -10,8 +11,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from agno.agent import Agent
 from agno.db.postgres import PostgresDb
+from agno.knowledge.knowledge import Knowledge
+from agno.knowledge.embedder.openai import OpenAIEmbedder
 from agno.os import AgentOS
 from agno.tools.sql import SQLTools
+from agno.vectordb.pgvector import PgVector
+from agno.vectordb.search import SearchType
 
 from api.routes import router
 from config import AGENT_DB_URL, CORS_ORIGINS, LOG_LEVEL, MODEL
@@ -27,6 +32,23 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
+# Knowledge base (Agentic RAG from markdown files)
+# ---------------------------------------------------------------------------
+knowledge_dir = Path(__file__).parent / "knowledge"
+
+vector_db = PgVector(
+    db_url=AGENT_DB_URL,
+    table_name="dbt_knowledge",
+    search_type=SearchType.hybrid,
+    embedder=OpenAIEmbedder(id="text-embedding-3-small"),
+)
+
+knowledge = Knowledge(vector_db=vector_db)
+
+# Load markdown files on startup (skips files already embedded)
+knowledge.insert(path=str(knowledge_dir), skip_if_exists=True)
+
+# ---------------------------------------------------------------------------
 # dbt-assistant Agent
 # ---------------------------------------------------------------------------
 agent_db = PostgresDb(db_url=AGENT_DB_URL)
@@ -36,6 +58,8 @@ dbt_assistant = Agent(
     model=MODEL,
     tools=[SQLTools(db_url=AGENT_DB_URL)],
     db=agent_db,
+    knowledge=knowledge,
+    search_knowledge=True,
     add_history_to_context=True,
     num_history_runs=10,
     markdown=True,
