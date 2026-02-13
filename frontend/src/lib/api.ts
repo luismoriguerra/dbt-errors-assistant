@@ -93,16 +93,30 @@ export async function getAgents(): Promise<AgentDetails[]> {
 }
 
 /**
- * Get sessions for an agent from AgentOS
+ * Get sessions for an agent filtered by report ID.
+ * Uses the custom /api/report-sessions endpoint which intersects
+ * our mapping table with AgentOS session data.
  */
 export async function getAgentSessions(
-  agentId: string
+  agentId: string,
+  reportId: number
 ): Promise<SessionEntry[]> {
-  const data = await apiFetch<SessionEntry[] | { data: SessionEntry[] }>(
-    `/sessions?agent_id=${encodeURIComponent(agentId)}`
-  );
-  // AgentOS returns { data: [...], meta: {...} } or just the array
-  return Array.isArray(data) ? data : data.data || [];
+  return apiFetch<SessionEntry[]>(`/api/report-sessions/${reportId}`);
+}
+
+/**
+ * Register a session → report mapping so future loads
+ * of this report's assistant only show relevant sessions.
+ */
+export async function createSessionReportMapping(
+  sessionId: string,
+  reportId: number
+): Promise<void> {
+  await apiFetch("/api/report-sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session_id: sessionId, report_id: reportId }),
+  });
 }
 
 /**

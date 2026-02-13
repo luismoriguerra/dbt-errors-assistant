@@ -10,6 +10,7 @@ import type { SessionEntry } from "@/lib/api";
 
 interface AssistantSidebarProps {
   agentId: string;
+  reportId: number;
   currentSessionId: string | null;
   onNewChat: () => void;
   onSelectSession: (sessionId: string) => void;
@@ -19,6 +20,7 @@ interface AssistantSidebarProps {
 
 export function AssistantSidebar({
   agentId,
+  reportId,
   currentSessionId,
   onNewChat,
   onSelectSession,
@@ -33,11 +35,14 @@ export function AssistantSidebar({
     async function load() {
       setIsLoading(true);
       try {
-        const data = await getAgentSessions(agentId);
+        const data = await getAgentSessions(agentId, reportId);
         if (!cancelled) {
           // Sort by created_at descending (most recent first)
+          // created_at can be an ISO string or epoch number
+          const toTs = (v: string | number | undefined): number =>
+            typeof v === "string" ? new Date(v).getTime() : (v ?? 0);
           const sorted = [...data].sort(
-            (a, b) => (b.created_at || 0) - (a.created_at || 0)
+            (a, b) => toTs(b.created_at) - toTs(a.created_at)
           );
           setSessions(sorted);
         }
@@ -53,7 +58,7 @@ export function AssistantSidebar({
     return () => {
       cancelled = true;
     };
-  }, [agentId, refreshKey]);
+  }, [agentId, reportId, refreshKey]);
 
   const handleDelete = async (
     e: React.MouseEvent,

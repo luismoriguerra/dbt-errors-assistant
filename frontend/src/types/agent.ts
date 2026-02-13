@@ -25,8 +25,8 @@ export interface ChatMessage {
 export interface SessionEntry {
   session_id: string;
   session_name: string;
-  created_at: number;
-  updated_at?: number;
+  created_at: string | number;
+  updated_at?: string | number;
 }
 
 export enum RunEvent {

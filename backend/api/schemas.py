@@ -104,3 +104,20 @@ class ErrorListResponse(BaseModel):
     run_id: int
     errors: list[ErrorItem]
     total: int
+
+
+# ---------------------------------------------------------------------------
+# Session-report mapping models
+# ---------------------------------------------------------------------------
+
+
+class SessionReportMapRequest(BaseModel):
+    session_id: str
+    report_id: int
+
+
+class SessionEntryResponse(BaseModel):
+    session_id: str
+    session_name: str = ""
+    created_at: Optional[str] = None
+    updated_at: Optional[str] = None

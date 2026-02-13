@@ -12,6 +12,8 @@ from api.schemas import (
     ErrorListResponse,
     RunDetailResponse,
     RunListResponse,
+    SessionEntryResponse,
+    SessionReportMapRequest,
     UploadResponse,
 )
 from config import MAX_UPLOAD_BYTES
@@ -25,6 +27,10 @@ from services.db_service import (
     store_run,
 )
 from services.log_parser import parse_log_content
+from services.session_service import (
+    create_session_report_mapping,
+    get_sessions_for_report,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -156,3 +162,46 @@ async def get_run_errors_endpoint(
         limit=limit,
     )
     return ErrorListResponse(run_id=run_id, errors=errors, total=len(errors))
+
+
+# ---------------------------------------------------------------------------
+# Session ↔ Report mapping
+# ---------------------------------------------------------------------------
+
+
+@router.post("/report-sessions", status_code=201)
+async def map_session_to_report(
+    body: SessionReportMapRequest,
+    db: Session = Depends(get_db),
+):
+    """
+    Register a session → report mapping.
+
+    Idempotent: calling twice with the same session_id is a no-op.
+    """
+    if not run_exists(db, body.report_id):
+        raise HTTPException(
+            status_code=404, detail=f"Run {body.report_id} not found"
+        )
+    create_session_report_mapping(db, body.session_id, body.report_id)
+    return {"status": "ok"}
+
+
+@router.get(
+    "/report-sessions/{report_id}",
+    response_model=list[SessionEntryResponse],
+)
+async def list_report_sessions(
+    report_id: int,
+    db: Session = Depends(get_db),
+):
+    """
+    Return sessions associated with a specific report, enriched
+    with session details from AgentOS.
+    """
+    if not run_exists(db, report_id):
+        raise HTTPException(
+            status_code=404, detail=f"Run {report_id} not found"
+        )
+    sessions = await get_sessions_for_report(db, report_id)
+    return sessions

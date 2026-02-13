@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { AssistantSidebar } from "@/components/assistant/assistant-sidebar";
 import { AssistantChat } from "@/components/assistant/assistant-chat";
 import { useAgentStream } from "@/hooks/use-agent-stream";
+import { createSessionReportMapping } from "@/lib/api";
 
 const AGENT_ID = "dbt-assistant";
 
@@ -56,6 +57,12 @@ export default function AssistantPage({ params }: AssistantPageProps) {
       // Update URL with session id after first message
       if (newSessionId && newSessionId !== sessionParam) {
         setSessionParam(newSessionId);
+        // Register session → report mapping so the sidebar filters correctly
+        try {
+          await createSessionReportMapping(newSessionId, reportId);
+        } catch (err) {
+          console.warn("Failed to map session to report:", err);
+        }
         // Refresh sidebar to show new session
         setRefreshKey((prev) => prev + 1);
       }
@@ -97,6 +104,7 @@ export default function AssistantPage({ params }: AssistantPageProps) {
       <div className="flex flex-1 overflow-hidden">
         <AssistantSidebar
           agentId={AGENT_ID}
+          reportId={reportId}
           currentSessionId={sessionParam}
           onNewChat={handleNewChat}
           onSelectSession={handleSelectSession}
