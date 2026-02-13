@@ -78,7 +78,7 @@ db-reset:
 
 backend:
 	@echo "Starting backend server on http://localhost:7777..."
-	cd backend && python agent_os.py
+	cd backend && python main.py
 
 frontend:
 	@echo "Starting frontend server on http://localhost:3000..."
@@ -117,7 +117,7 @@ clean:
 
 check:
 	@echo "Running backend checks..."
-	cd backend && python -m py_compile agent_os.py api/routes.py services/log_parser.py services/db_service.py
+	cd backend && python -m py_compile main.py api/routes.py services/log_parser.py services/db_service.py
 	@echo "Backend syntax OK"
 	@echo ""
 	@echo "Running frontend checks..."

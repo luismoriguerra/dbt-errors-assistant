@@ -1,7 +1,6 @@
 """
-instrumentation.py
+LangWatch + AgnoInstrumentor setup.
 
-Observability and instrumentation setup.
 Initializes LangWatch tracing and provides a structured event logger
 for workflow audit trails.
 """

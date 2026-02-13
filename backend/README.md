@@ -30,7 +30,7 @@ alembic upgrade head
 
 ```bash
 cd backend
-python agent_os.py
+python main.py
 ```
 
 The server will be available at `http://localhost:7777`.

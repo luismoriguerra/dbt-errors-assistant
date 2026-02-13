@@ -1,0 +1,43 @@
+"""
+Application entry point.
+
+Thin composition root that wires observability, FastAPI app, and AgentOS together.
+All logic lives in the packages it imports.
+"""
+
+import logging
+
+import uvicorn
+from agno.os import AgentOS
+
+from agents import get_agents
+from api.app import create_app
+from config import CORS_ORIGINS, LOG_LEVEL
+from observability import setup as setup_observability
+
+# ---------------------------------------------------------------------------
+# Logging configuration
+# ---------------------------------------------------------------------------
+logging.basicConfig(
+    level=getattr(logging, LOG_LEVEL, logging.INFO),
+    format="%(asctime)s %(levelname)-8s [%(name)s] %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Instrumentation (LangWatch + AgnoInstrumentor)
+# ---------------------------------------------------------------------------
+setup_observability()
+
+# ---------------------------------------------------------------------------
+# FastAPI app + AgentOS
+# ---------------------------------------------------------------------------
+fastapi_app = create_app()
+agent_os = AgentOS(agents=get_agents(), base_app=fastapi_app)
+app = agent_os.get_app()
+
+logger.info("DBT Debug Agent ready (CORS origins: %s)", CORS_ORIGINS)
+
+
+if __name__ == "__main__":
+    uvicorn.run("main:app", host="0.0.0.0", port=7777, reload=True)

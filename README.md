@@ -7,10 +7,18 @@ AI-powered agent application that ingests dbt daily build logs, categorizes erro
 ```
 dbt-errors-assistant/
 ├── backend/                 # AgentOS FastAPI backend
-│   ├── agent_os.py         # Main entry point
-│   ├── api/                # API routes
+│   ├── main.py             # Thin entry point (wires & serves)
+│   ├── config.py           # Environment & settings
+│   ├── agents/             # Agno Agent definitions
+│   ├── knowledge/          # RAG knowledge base & vector DB setup
+│   │   └── docs/           # Markdown knowledge documents
+│   ├── tools/              # Custom Agno tools
+│   ├── instructions/       # Agent prompts & schema docs
+│   ├── api/                # FastAPI REST endpoints
 │   ├── db/                 # Database models and migrations
-│   └── services/           # Business logic
+│   ├── services/           # Business logic
+│   ├── observability/      # Instrumentation & monitoring
+│   └── tests/              # Test suite
 ├── frontend/               # Next.js frontend
 │   ├── src/app/           # Next.js App Router pages
 │   ├── src/components/    # React components

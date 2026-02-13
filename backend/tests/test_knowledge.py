@@ -16,7 +16,7 @@ import scenario
 # Ensure the backend package root is importable
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from agent_os import dbt_assistant  # noqa: E402
+from agents import dbt_assistant  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
