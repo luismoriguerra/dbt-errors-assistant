@@ -18,6 +18,7 @@ from agno.tools.sql import SQLTools
 from agno.vectordb.pgvector import PgVector
 from agno.vectordb.search import SearchType
 
+import instrumentation
 from api.routes import router
 from config import AGENT_DB_URL, CORS_ORIGINS, LOG_LEVEL, MODEL
 from instructions import AGENT_INSTRUCTIONS
@@ -30,6 +31,11 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)-8s [%(name)s] %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Instrumentation (LangWatch + AgnoInstrumentor)
+# ---------------------------------------------------------------------------
+instrumentation.setup()
 
 # ---------------------------------------------------------------------------
 # Knowledge base (Agentic RAG from markdown files)

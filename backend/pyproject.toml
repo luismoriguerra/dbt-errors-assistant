@@ -16,10 +16,24 @@ dependencies = [
     "python-dotenv",
     "pgvector",
     "openai",
+    "langwatch",
+    "openinference-instrumentation-agno",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff", "pre-commit"]
+test = [
+    "langwatch-scenario",
+    "pytest",
+    "pytest-asyncio",
+    "pytest-asyncio-concurrent",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+markers = [
+    "agent_test: marks tests as agent scenario tests",
+]
 
 [build-system]
 requires = ["setuptools>=61.0", "wheel"]
