@@ -1,5 +1,5 @@
 """
-GitHub tools for fetching dbt model files from the linuxfoundation/lf-dbt repository.
+GitHub tools for fetching dbt model files from a configured repository.
 
 Provides tools that let the agent search for and retrieve dbt model SQL files,
 schema YAML files, macros, and other project files to enrich error debugging context.

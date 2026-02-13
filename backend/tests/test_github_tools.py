@@ -1,7 +1,7 @@
 """
 Scenario-based tests to verify the dbt-assistant agent uses the GitHub tools
 to fetch model source code, trace dependencies, and search files from the
-linuxfoundation/lf-dbt private repository.
+configured private repository.
 
 Each test targets a specific GitHub tool and checks that the agent correctly
 invokes it and grounds its response in actual repository content.
@@ -149,7 +149,7 @@ async def test_search_for_schema_files() -> None:
         criteria=[
             "Agent should return a list of file paths from the repository",
             "Agent should include paths that contain 'silver' or 'dim' or 'schema'",
-            "Agent should mention the files are from the linuxfoundation/lf-dbt repository",
+            "Agent should mention the files are from the configured GitHub repository",
         ],
     )
 

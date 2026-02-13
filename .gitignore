@@ -19,6 +19,23 @@ node_modules/
 .next/
 out/
 
+# Private keys and certificates
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.crt
+*.cert
+
+# Catch-all env variants
+.env.*
+!.env.example
+
+# Logs
+*.log
+
 # IDE
 .idea/
 *.swp
