@@ -1,7 +1,8 @@
 "use client";
 
-import { use, useCallback, useState } from "react";
+import { use, useCallback, useRef, useState } from "react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { useQueryState } from "nuqs";
 import { ArrowLeft } from "lucide-react";
 
@@ -20,13 +21,17 @@ export default function AssistantPage({ params }: AssistantPageProps) {
   const { id } = use(params);
   const reportId = parseInt(id, 10);
 
+  if (isNaN(reportId)) {
+    notFound();
+  }
+
   const [sessionParam, setSessionParam] = useQueryState("session");
   const [refreshKey, setRefreshKey] = useState(0);
+  const isFirstMessageRef = useRef(true);
 
   const {
     messages,
     isStreaming,
-    sessionId,
     sendMessage,
     loadSession,
     cancelStream,
@@ -37,10 +42,10 @@ export default function AssistantPage({ params }: AssistantPageProps) {
   // Prepend context to the first message of a session
   const handleSend = useCallback(
     async (userMessage: string) => {
-      const isFirstMessage = messages.length === 0;
-      const messageToSend = isFirstMessage
+      const messageToSend = isFirstMessageRef.current
         ? `[Context: Analyzing dbt_run_id=${reportId}]\n\n${userMessage}`
         : userMessage;
+      isFirstMessageRef.current = false;
 
       const newSessionId = await sendMessage(
         AGENT_ID,
@@ -55,10 +60,11 @@ export default function AssistantPage({ params }: AssistantPageProps) {
         setRefreshKey((prev) => prev + 1);
       }
     },
-    [messages.length, reportId, sendMessage, sessionParam, setSessionParam]
+    [reportId, sendMessage, sessionParam, setSessionParam]
   );
 
   const handleNewChat = useCallback(() => {
+    isFirstMessageRef.current = true;
     clearMessages();
     setSessionParam(null);
   }, [clearMessages, setSessionParam]);
@@ -76,12 +82,12 @@ export default function AssistantPage({ params }: AssistantPageProps) {
     <div className="flex flex-col h-screen">
       {/* Top header bar */}
       <header className="flex items-center gap-4 border-b px-4 py-3 shrink-0 bg-background">
-        <Link href={`/report/${id}`}>
-          <Button variant="ghost" size="sm">
+        <Button variant="ghost" size="sm" asChild>
+          <Link href={`/report/${id}`}>
             <ArrowLeft className="h-4 w-4 mr-2" />
             Back to Report
-          </Button>
-        </Link>
+          </Link>
+        </Button>
         <h1 className="text-lg font-semibold">
           Run #{reportId} Assistant
         </h1>

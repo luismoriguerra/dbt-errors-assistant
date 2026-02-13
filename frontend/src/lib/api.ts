@@ -9,8 +9,13 @@ import type {
   ErrorRow,
   ErrorFilters,
 } from "@/types/dbt";
+import type { SessionEntry, AgentDetails } from "@/types/agent";
+import { apiFetch, ApiError } from "@/lib/fetch";
+import { API_BASE_URL } from "@/lib/constants";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:7777";
+// Re-export types for consumers
+export type { SessionEntry, AgentDetails } from "@/types/agent";
+export { ApiError } from "@/lib/fetch";
 
 /**
  * Upload a dbt log file for parsing
@@ -19,14 +24,25 @@ export async function uploadLog(file: File): Promise<RunSummary> {
   const formData = new FormData();
   formData.append("file", file);
 
+  // Use direct fetch for FormData uploads (apiFetch assumes JSON)
   const response = await fetch(`${API_BASE_URL}/api/upload-logs`, {
     method: "POST",
     body: formData,
   });
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.detail || "Failed to upload log file");
+    let detail: string | undefined;
+    try {
+      const errorBody = await response.json();
+      detail = errorBody.detail || errorBody.message;
+    } catch {
+      // Response body is not JSON
+    }
+    throw new ApiError(
+      detail || "Failed to upload log file",
+      response.status,
+      detail
+    );
   }
 
   return response.json();
@@ -36,13 +52,7 @@ export async function uploadLog(file: File): Promise<RunSummary> {
  * Get all uploaded runs
  */
 export async function getRuns(): Promise<Run[]> {
-  const response = await fetch(`${API_BASE_URL}/api/runs`);
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch runs");
-  }
-
-  const data = await response.json();
+  const data = await apiFetch<{ runs: Run[] }>("/api/runs");
   return data.runs;
 }
 
@@ -50,16 +60,7 @@ export async function getRuns(): Promise<Run[]> {
  * Get a single run with full summary
  */
 export async function getRun(runId: number): Promise<RunDetail> {
-  const response = await fetch(`${API_BASE_URL}/api/runs/${runId}`);
-
-  if (!response.ok) {
-    if (response.status === 404) {
-      throw new Error(`Run ${runId} not found`);
-    }
-    throw new Error("Failed to fetch run");
-  }
-
-  return response.json();
+  return apiFetch<RunDetail>(`/api/runs/${runId}`);
 }
 
 /**
@@ -75,44 +76,20 @@ export async function getRunErrors(
   if (filters?.data_layer) params.append("data_layer", filters.data_layer);
   if (filters?.domain) params.append("domain", filters.domain);
 
-  const url = `${API_BASE_URL}/api/runs/${runId}/errors${params.toString() ? `?${params.toString()}` : ""}`;
-  const response = await fetch(url);
-
-  if (!response.ok) {
-    if (response.status === 404) {
-      throw new Error(`Run ${runId} not found`);
-    }
-    throw new Error("Failed to fetch errors");
-  }
-
-  return response.json();
+  const queryString = params.toString();
+  const path = `/api/runs/${runId}/errors${queryString ? `?${queryString}` : ""}`;
+  return apiFetch(path);
 }
 
 // ---------------------------------------------------------------------------
 // AgentOS API functions
 // ---------------------------------------------------------------------------
 
-export interface AgentDetails {
-  agent_id: string;
-  name?: string;
-  db_id?: string;
-  model?: { provider?: string; name?: string; id?: string };
-}
-
-export interface SessionEntry {
-  session_id: string;
-  session_name: string;
-  created_at: number;
-  updated_at?: number;
-}
-
 /**
  * List agents available in AgentOS
  */
 export async function getAgents(): Promise<AgentDetails[]> {
-  const response = await fetch(`${API_BASE_URL}/agents`);
-  if (!response.ok) throw new Error("Failed to fetch agents");
-  return response.json();
+  return apiFetch<AgentDetails[]>("/agents");
 }
 
 /**
@@ -121,12 +98,10 @@ export async function getAgents(): Promise<AgentDetails[]> {
 export async function getAgentSessions(
   agentId: string
 ): Promise<SessionEntry[]> {
-  const response = await fetch(
-    `${API_BASE_URL}/sessions?agent_id=${agentId}`
+  const data = await apiFetch<SessionEntry[] | { data: SessionEntry[] }>(
+    `/sessions?agent_id=${encodeURIComponent(agentId)}`
   );
-  if (!response.ok) throw new Error("Failed to fetch sessions");
-  const data = await response.json();
-  // AgentOS returns { data: [...], meta: {...} }
+  // AgentOS returns { data: [...], meta: {...} } or just the array
   return Array.isArray(data) ? data : data.data || [];
 }
 
@@ -134,9 +109,7 @@ export async function getAgentSessions(
  * Delete a session from AgentOS
  */
 export async function deleteSession(sessionId: string): Promise<void> {
-  const response = await fetch(
-    `${API_BASE_URL}/sessions/${sessionId}`,
-    { method: "DELETE" }
-  );
-  if (!response.ok) throw new Error("Failed to delete session");
+  await apiFetch(`/sessions/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+  });
 }

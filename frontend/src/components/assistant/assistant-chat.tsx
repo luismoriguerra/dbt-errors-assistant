@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { MessageSquare } from "lucide-react";
 import { AssistantMessage } from "./assistant-message";
 import { AssistantInput } from "./assistant-input";
+import { DEFAULT_SUGGESTIONS } from "@/lib/constants";
 import type { ChatMessage } from "@/hooks/use-agent-stream";
 
 interface AssistantChatProps {
@@ -48,12 +49,7 @@ export function AssistantChat({
               more.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-6 max-w-lg">
-              {[
-                "Summarize the failures in this run",
-                "Which models have the most errors?",
-                "Show me the compiled SQL for failing tests",
-                "What are the most common error types?",
-              ].map((suggestion) => (
+              {DEFAULT_SUGGESTIONS.map((suggestion) => (
                 <button
                   key={suggestion}
                   className="text-left text-sm rounded-lg border px-3 py-2 hover:bg-muted transition-colors"

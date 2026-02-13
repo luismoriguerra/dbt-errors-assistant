@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Plus, MessageSquare, Trash2, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getAgentSessions, deleteSession } from "@/lib/api";
@@ -40,8 +41,9 @@ export function AssistantSidebar({
           );
           setSessions(sorted);
         }
-      } catch {
-        // Ignore errors — agent may not have sessions yet
+      } catch (err) {
+        // Only show error if it's not a "no sessions" error
+        console.warn("Failed to load sessions:", err);
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -66,8 +68,9 @@ export function AssistantSidebar({
       if (currentSessionId === sessionId) {
         onNewChat();
       }
-    } catch {
-      // Ignore delete errors
+    } catch (err) {
+      toast.error("Failed to delete session");
+      console.error("Delete session error:", err);
     }
   };
 
@@ -97,25 +100,34 @@ export function AssistantSidebar({
           </p>
         ) : (
           sessions.map((session) => (
-            <button
+            <div
               key={session.session_id}
+              role="button"
+              tabIndex={0}
               className={cn(
-                "group flex items-center gap-2 w-full rounded-md px-3 py-2 text-sm text-left transition-colors hover:bg-muted",
+                "group flex items-center gap-2 w-full rounded-md px-3 py-2 text-sm text-left transition-colors hover:bg-muted cursor-pointer",
                 currentSessionId === session.session_id && "bg-muted"
               )}
               onClick={() => onSelectSession(session.session_id)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelectSession(session.session_id);
+                }
+              }}
             >
               <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span className="flex-1 truncate">
                 {session.session_name || `Session ${session.session_id.slice(0, 8)}`}
               </span>
               <button
+                aria-label={`Delete session ${session.session_name || session.session_id.slice(0, 8)}`}
                 className="opacity-0 group-hover:opacity-100 shrink-0 text-muted-foreground hover:text-destructive transition-opacity"
                 onClick={(e) => handleDelete(e, session.session_id)}
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
-            </button>
+            </div>
           ))
         )}
       </div>

@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { FileText, Clock, ExternalLink, Loader2 } from "lucide-react";
+import { FileText, Clock, ExternalLink, Loader2, AlertCircle, RefreshCw } from "lucide-react";
 import { motion } from "framer-motion";
+import { toast } from "sonner";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { MAX_ANIMATION_DELAY_ITEMS } from "@/lib/constants";
 import { getRuns } from "@/lib/api";
 import type { Run } from "@/types/dbt";
 
@@ -17,28 +19,48 @@ interface RunsListProps {
 export function RunsList({ refreshKey }: RunsListProps) {
   const [runs, setRuns] = useState<Run[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchRuns = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await getRuns();
+      setRuns(data);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to fetch runs";
+      setError(message);
+      toast.error(message);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const fetchRuns = async () => {
-      setIsLoading(true);
-      try {
-        const data = await getRuns();
-        setRuns(data);
-      } catch (error) {
-        console.error("Failed to fetch runs:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
     fetchRuns();
-  }, [refreshKey]);
+  }, [fetchRuns, refreshKey]);
 
   if (isLoading) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-8">
           <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card>
+        <CardContent className="py-8 text-center">
+          <AlertCircle className="h-12 w-12 mx-auto mb-4 text-destructive" />
+          <p className="text-destructive font-medium mb-2">Failed to load runs</p>
+          <p className="text-sm text-muted-foreground mb-4">{error}</p>
+          <Button onClick={fetchRuns} variant="outline">
+            <RefreshCw className="h-4 w-4 mr-2" />
+            Try again
+          </Button>
         </CardContent>
       </Card>
     );
@@ -68,7 +90,7 @@ export function RunsList({ refreshKey }: RunsListProps) {
               key={run.run_id}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.05 }}
+              transition={{ delay: Math.min(index, MAX_ANIMATION_DELAY_ITEMS) * 0.05 }}
             >
               <div className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-accent/50 transition-colors">
                 <div className="flex items-center gap-4">
@@ -94,12 +116,12 @@ export function RunsList({ refreshKey }: RunsListProps) {
                     <span className="text-red-600">{run.total_fail} fail</span>
                     <span className="text-yellow-600">{run.total_warn} warn</span>
                   </div>
-                  <Link href={`/report/${run.run_id}`}>
-                    <Button variant="outline" size="sm">
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href={`/report/${run.run_id}`}>
                       View Report
                       <ExternalLink className="h-3 w-3 ml-1" />
-                    </Button>
-                  </Link>
+                    </Link>
+                  </Button>
                 </div>
               </div>
             </motion.div>

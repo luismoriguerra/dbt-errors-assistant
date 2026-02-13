@@ -4,9 +4,19 @@ Log Parser Service -- Extract and classify dbt test results from log files.
 Adapted from spec/dbt-log-parser/dbt_log_parser.py
 """
 
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Optional
+
+from services.parser_config import (
+    DOMAIN_DIRECTORIES,
+    DOMAIN_HINTS,
+    LAYER_KEYWORDS,
+    TEST_TYPE_PREFIXES,
+)
+
+logger = logging.getLogger(__name__)
 
 
 # ===================================================================
@@ -58,7 +68,7 @@ class RunMetadata:
     total_error: int = 0
     total_skip: int = 0
     execution_secs: float = 0.0
-    selection_warnings: list = field(default_factory=list)
+    selection_warnings: list[str] = field(default_factory=list)
 
 
 # ===================================================================
@@ -285,22 +295,33 @@ class TestResultExtractor:
 # TestClassifier
 # ===================================================================
 
-_TEST_TYPE_PREFIXES = [
-    ("dbt_utils_unique_combination_of_columns", "unique_combination"),
-    ("dbt_utils_not_empty_string", "not_empty_string"),
-    ("dbt_utils_relationships_where", "relationships_where"),
-    ("compare_model_counts", "compare_model_counts"),
-    ("accepted_values", "accepted_values"),
-    ("not_null", "not_null"),
-    ("unique", "unique"),
-    ("relationships", "relationships"),
-]
-
-_LAYER_KEYWORDS = ["bronze", "silver", "gold", "platinum"]
-
 
 class TestClassifier:
-    """Classify test results by type, data layer, domain, and model."""
+    """Classify test results by type, data layer, domain, and model.
+
+    Accepts optional configuration overrides; defaults come from
+    ``services.parser_config``.
+    """
+
+    def __init__(
+        self,
+        test_type_prefixes: Optional[list[tuple[str, str]]] = None,
+        layer_keywords: Optional[list[str]] = None,
+        domain_directories: Optional[list[str]] = None,
+        domain_hints: Optional[list[str]] = None,
+    ):
+        self._test_type_prefixes = (
+            test_type_prefixes if test_type_prefixes is not None else TEST_TYPE_PREFIXES
+        )
+        self._layer_keywords = (
+            layer_keywords if layer_keywords is not None else LAYER_KEYWORDS
+        )
+        self._domain_directories = (
+            domain_directories if domain_directories is not None else DOMAIN_DIRECTORIES
+        )
+        self._domain_hints = (
+            domain_hints if domain_hints is not None else DOMAIN_HINTS
+        )
 
     def classify(
         self,
@@ -319,43 +340,28 @@ class TestClassifier:
             r.domain = self._classify_domain(r.test_name, source_file)
             r.model_name = self._extract_model(r.test_name, r.test_type)
 
-    @staticmethod
-    def _classify_type(name: str) -> str:
+    def _classify_type(self, name: str) -> str:
         if "::" in name:
             return "unit_test"
         lower = name.lower()
-        for prefix, label in _TEST_TYPE_PREFIXES:
+        for prefix, label in self._test_type_prefixes:
             if lower.startswith(prefix):
                 return label
-        # Custom tests (no known prefix)
         return "custom"
 
-    @staticmethod
-    def _classify_layer(name: str, source_file: str) -> str:
+    def _classify_layer(self, name: str, source_file: str) -> str:
         combined = f"{name} {source_file}".lower()
-        for layer in _LAYER_KEYWORDS:
+        for layer in self._layer_keywords:
             if layer in combined:
                 return layer
         return "other"
 
-    @staticmethod
-    def _classify_domain(name: str, source_file: str) -> str:
+    def _classify_domain(self, name: str, source_file: str) -> str:
         # Try source file path first (more reliable)
         if source_file:
             parts = source_file.replace("\\", "/").split("/")
-            # Look for known domain subdirectories
             for p in parts:
-                if p in (
-                    "organization_dashboard",
-                    "individual_dashboard",
-                    "reporting",
-                    "fact",
-                    "dim",
-                    "bevy",
-                    "census_ti",
-                    "stripe",
-                    "semantic",
-                ):
+                if p in self._domain_directories:
                     return p
             # Fall back to folder after models/<layer>/
             if "models" in parts:
@@ -371,35 +377,13 @@ class TestClassifier:
 
         # Fall back to test name heuristics
         lower = name.lower()
-        domain_hints = [
-            "organization_dashboard",
-            "individual_dashboard",
-            "reporting",
-            "email_marketing",
-            "membership",
-            "crowd_dev",
-            "mentorship",
-            "mentee",
-            "event_registration",
-            "mailing_list",
-            "webinar",
-            "meeting",
-            "code_contribution",
-            "github_stars",
-            "stripe",
-            "bevy",
-            "census_ti",
-            "survey",
-            "easycla",
-        ]
-        for hint in domain_hints:
+        for hint in self._domain_hints:
             if hint in lower:
                 return hint
 
         return "other"
 
-    @staticmethod
-    def _extract_model(name: str, _test_type: str) -> str:
+    def _extract_model(self, name: str, _test_type: str) -> str:
         # Unit tests: "model::test_name" -> model
         if "::" in name:
             return name.split("::")[0]
@@ -407,13 +391,12 @@ class TestClassifier:
         # Strip known test type prefixes to get model name
         lower = name.lower()
         remainder = name
-        for prefix, _ in _TEST_TYPE_PREFIXES:
+        for prefix, _ in self._test_type_prefixes:
             if lower.startswith(prefix + "_"):
                 remainder = name[len(prefix) + 1 :]
                 break
 
         # Model name is typically before the column/key suffix
-        # e.g. "silver_fact_email_marketing__key" -> "silver_fact_email_marketing"
         if "__" in remainder:
             remainder = remainder.split("__")[0]
 
@@ -438,6 +421,8 @@ def parse_log_content(
     Returns:
         Tuple of (RunMetadata, list of TestResult, list of ErrorDetail)
     """
+    logger.info("Starting parse of %s (%d chars)", filename, len(content))
+
     # Split content into lines and clean
     raw_lines = content.splitlines()
     lines = [LogCleaner.clean(line) for line in raw_lines]
@@ -451,5 +436,12 @@ def parse_log_content(
     # Classify results
     classifier = TestClassifier()
     classifier.classify(results, error_details)
+
+    logger.info(
+        "Parsed %s: %d results, %d error details",
+        filename,
+        len(results),
+        len(error_details),
+    )
 
     return metadata, results, error_details

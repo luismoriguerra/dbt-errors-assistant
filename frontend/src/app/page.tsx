@@ -41,9 +41,9 @@ export default function HomePage() {
         >
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-xl font-semibold">Latest Upload Summary</h2>
-            <Link href={`/report/${lastUpload.run_id}`}>
-              <Button>View Full Report</Button>
-            </Link>
+            <Button asChild>
+              <Link href={`/report/${lastUpload.run_id}`}>View Full Report</Link>
+            </Button>
           </div>
           <RunSummaryCards summary={lastUpload} />
         </motion.section>

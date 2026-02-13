@@ -11,21 +11,17 @@ import {
   Pie,
   Cell,
 } from "recharts";
+import {
+  CHART_COLORS,
+  CHART_HEIGHT,
+  PIE_OUTER_RADIUS,
+  MAX_DOMAINS_SHOWN,
+} from "@/lib/constants";
 import type { RunDetail } from "@/types/dbt";
 
 interface BreakdownChartsProps {
   summary: RunDetail["summary"];
 }
-
-const COLORS = [
-  "hsl(var(--primary))",
-  "hsl(var(--destructive))",
-  "hsl(210, 40%, 60%)",
-  "hsl(150, 40%, 50%)",
-  "hsl(45, 70%, 50%)",
-  "hsl(280, 40%, 60%)",
-  "hsl(0, 0%, 50%)",
-];
 
 export function BreakdownCharts({ summary }: BreakdownChartsProps) {
   const byTypeData = summary.by_type.map((item) => ({
@@ -40,9 +36,9 @@ export function BreakdownCharts({ summary }: BreakdownChartsProps) {
     rows: item.total_failing_rows,
   }));
 
-  const byDomainData = summary.by_domain
+  const byDomainData = [...summary.by_domain]
     .sort((a, b) => b.count - a.count)
-    .slice(0, 10)
+    .slice(0, MAX_DOMAINS_SHOWN)
     .map((item) => ({
       name: item.domain || "unknown",
       count: item.count,
@@ -53,7 +49,7 @@ export function BreakdownCharts({ summary }: BreakdownChartsProps) {
     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
       <div>
         <h3 className="text-sm font-medium mb-4 text-center">By Test Type</h3>
-        <ResponsiveContainer width="100%" height={200}>
+        <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
           <PieChart>
             <Pie
               data={byTypeData}
@@ -61,14 +57,14 @@ export function BreakdownCharts({ summary }: BreakdownChartsProps) {
               nameKey="name"
               cx="50%"
               cy="50%"
-              outerRadius={60}
+              outerRadius={PIE_OUTER_RADIUS}
               label={({ name, count }) => `${name}: ${count}`}
               labelLine={false}
             >
               {byTypeData.map((_, index) => (
                 <Cell
                   key={`cell-${index}`}
-                  fill={COLORS[index % COLORS.length]}
+                  fill={CHART_COLORS[index % CHART_COLORS.length]}
                 />
               ))}
             </Pie>
@@ -84,7 +80,7 @@ export function BreakdownCharts({ summary }: BreakdownChartsProps) {
 
       <div>
         <h3 className="text-sm font-medium mb-4 text-center">By Data Layer</h3>
-        <ResponsiveContainer width="100%" height={200}>
+        <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
           <BarChart data={byLayerData} layout="vertical">
             <XAxis type="number" />
             <YAxis dataKey="name" type="category" width={80} tick={{ fontSize: 12 }} />
@@ -100,7 +96,7 @@ export function BreakdownCharts({ summary }: BreakdownChartsProps) {
 
       <div>
         <h3 className="text-sm font-medium mb-4 text-center">Top Domains</h3>
-        <ResponsiveContainer width="100%" height={200}>
+        <ResponsiveContainer width="100%" height={CHART_HEIGHT}>
           <BarChart data={byDomainData} layout="vertical">
             <XAxis type="number" />
             <YAxis dataKey="name" type="category" width={100} tick={{ fontSize: 11 }} />

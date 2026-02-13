@@ -7,7 +7,6 @@ import {
   Timer,
   CheckCircle2,
   XCircle,
-  AlertTriangle,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import type { RunDetail } from "@/types/dbt";

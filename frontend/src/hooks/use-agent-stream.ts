@@ -1,64 +1,13 @@
 "use client";
 
 import { useState, useCallback, useRef } from "react";
+import { API_BASE_URL } from "@/lib/constants";
+import type { ToolCall, ChatMessage, RunResponse } from "@/types/agent";
+import { RunEvent } from "@/types/agent";
 
-// ---------------------------------------------------------------------------
-// Types aligned with AgentOS RunResponse stream
-// ---------------------------------------------------------------------------
-
-export interface ToolCall {
-  role: string;
-  content: string | null;
-  tool_call_id: string;
-  tool_name: string;
-  tool_args: Record<string, string>;
-  tool_call_error: boolean;
-  metrics?: { time: number };
-  created_at: number;
-  completed?: boolean;
-}
-
-export interface ChatMessage {
-  role: "user" | "agent";
-  content: string;
-  tool_calls?: ToolCall[];
-  streamingError?: boolean;
-  created_at: number;
-}
-
-export interface SessionEntry {
-  session_id: string;
-  session_name: string;
-  created_at: number;
-  updated_at?: number;
-}
-
-export enum RunEvent {
-  RunStarted = "RunStarted",
-  RunContent = "RunContent",
-  RunCompleted = "RunCompleted",
-  RunError = "RunError",
-  ToolCallStarted = "ToolCallStarted",
-  ToolCallCompleted = "ToolCallCompleted",
-  ReasoningStarted = "ReasoningStarted",
-  ReasoningStep = "ReasoningStep",
-  ReasoningCompleted = "ReasoningCompleted",
-}
-
-interface RunResponse {
-  content?: string | object;
-  content_type?: string;
-  event: RunEvent;
-  session_id?: string;
-  run_id?: string;
-  agent_id?: string;
-  tool?: ToolCall;
-  tools?: ToolCall[];
-  created_at: number;
-  extra_data?: Record<string, unknown>;
-}
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:7777";
+// Re-export types for consumers
+export type { ToolCall, ChatMessage, SessionEntry } from "@/types/agent";
+export { RunEvent } from "@/types/agent";
 
 // ---------------------------------------------------------------------------
 // Tool call deduplication helpers
@@ -98,6 +47,22 @@ function processChunkToolCalls(
       updated = processToolCall(tc, updated);
     }
   }
+  return updated;
+}
+
+// ---------------------------------------------------------------------------
+// Immutable state update helper
+// ---------------------------------------------------------------------------
+
+function updateLastAgentMessage(
+  prev: ChatMessage[],
+  updater: (msg: ChatMessage) => ChatMessage
+): ChatMessage[] {
+  if (prev.length === 0) return prev;
+  const last = prev[prev.length - 1];
+  if (last?.role !== "agent") return prev;
+  const updated = prev.slice(0, -1);
+  updated.push(updater(last));
   return updated;
 }
 
@@ -311,111 +276,111 @@ export function useAgentStream() {
 
             // --- RunContent ---
             if (chunk.event === RunEvent.RunContent) {
-              setMessages((prev) => {
-                const updated = [...prev];
-                const last = updated[updated.length - 1];
-                if (last?.role === "agent") {
+              setMessages((prev) =>
+                updateLastAgentMessage(prev, (msg) => {
+                  let content = msg.content;
                   if (typeof chunk.content === "string") {
-                    const uniqueContent = chunk.content.replace(
-                      lastContent,
-                      ""
+                    const uniqueContent = chunk.content.slice(
+                      lastContent.length
                     );
-                    last.content += uniqueContent;
+                    content += uniqueContent;
                     lastContent = chunk.content;
                   } else if (chunk.content !== null && chunk.content !== undefined) {
-                    last.content += JSON.stringify(chunk.content);
+                    content += JSON.stringify(chunk.content);
                   }
-                  last.tool_calls = processChunkToolCalls(
-                    chunk,
-                    last.tool_calls
-                  );
-                }
-                return updated;
-              });
+                  return {
+                    ...msg,
+                    content,
+                    tool_calls: processChunkToolCalls(
+                      chunk,
+                      msg.tool_calls
+                    ),
+                  };
+                })
+              );
             }
 
             // --- ToolCallStarted ---
             if (chunk.event === RunEvent.ToolCallStarted) {
-              setMessages((prev) => {
-                const updated = [...prev];
-                const last = updated[updated.length - 1];
-                if (last?.role === "agent") {
-                  last.tool_calls = processChunkToolCalls(
+              setMessages((prev) =>
+                updateLastAgentMessage(prev, (msg) => ({
+                  ...msg,
+                  tool_calls: processChunkToolCalls(
                     chunk,
-                    last.tool_calls
-                  );
-                }
-                return updated;
-              });
+                    msg.tool_calls
+                  ),
+                }))
+              );
             }
 
             // --- ToolCallCompleted ---
             if (chunk.event === RunEvent.ToolCallCompleted) {
-              setMessages((prev) => {
-                const updated = [...prev];
-                const last = updated[updated.length - 1];
-                if (last?.role === "agent") {
-                  // Mark tool as completed
-                  if (chunk.tool) {
-                    chunk.tool.completed = true;
-                  }
-                  if (chunk.tools) {
-                    chunk.tools.forEach((tc) => {
-                      tc.completed = true;
-                    });
-                  }
-                  last.tool_calls = processChunkToolCalls(
+              // Mark tools as completed before processing
+              if (chunk.tool) {
+                chunk.tool = { ...chunk.tool, completed: true };
+              }
+              if (chunk.tools) {
+                chunk.tools = chunk.tools.map((tc) => ({
+                  ...tc,
+                  completed: true,
+                }));
+              }
+              setMessages((prev) =>
+                updateLastAgentMessage(prev, (msg) => ({
+                  ...msg,
+                  tool_calls: processChunkToolCalls(
                     chunk,
-                    last.tool_calls
-                  );
-                }
-                return updated;
-              });
+                    msg.tool_calls
+                  ),
+                }))
+              );
             }
 
             // --- RunCompleted ---
             if (chunk.event === RunEvent.RunCompleted) {
-              setMessages((prev) => {
-                const updated = [...prev];
-                const last = updated[updated.length - 1];
-                if (last?.role === "agent") {
+              setMessages((prev) =>
+                updateLastAgentMessage(prev, (msg) => {
+                  let content = msg.content;
                   if (typeof chunk.content === "string") {
-                    last.content = chunk.content;
+                    content = chunk.content;
                   } else if (chunk.content) {
-                    last.content = JSON.stringify(chunk.content);
+                    content = JSON.stringify(chunk.content);
                   }
-                  last.tool_calls = processChunkToolCalls(
+                  let toolCalls = processChunkToolCalls(
                     chunk,
-                    last.tool_calls
+                    msg.tool_calls
                   );
                   // Mark all tool calls as completed when run finishes
-                  if (last.tool_calls) {
-                    last.tool_calls = last.tool_calls.map((tc) => ({
+                  if (toolCalls) {
+                    toolCalls = toolCalls.map((tc) => ({
                       ...tc,
                       completed: true,
                     }));
                   }
-                  last.created_at =
-                    chunk.created_at ?? last.created_at;
-                }
-                return updated;
-              });
+                  return {
+                    ...msg,
+                    content,
+                    tool_calls: toolCalls,
+                    created_at: chunk.created_at ?? msg.created_at,
+                  };
+                })
+              );
             }
 
             // --- RunError ---
             if (chunk.event === RunEvent.RunError) {
               const errorContent =
-                (chunk.content as string) || "Error during run";
+                typeof chunk.content === "string"
+                  ? chunk.content
+                  : "Error during run";
               setStreamingError(errorContent);
-              setMessages((prev) => {
-                const updated = [...prev];
-                const last = updated[updated.length - 1];
-                if (last?.role === "agent") {
-                  last.streamingError = true;
-                  last.content = errorContent;
-                }
-                return updated;
-              });
+              setMessages((prev) =>
+                updateLastAgentMessage(prev, (msg) => ({
+                  ...msg,
+                  streamingError: true,
+                  content: errorContent,
+                }))
+              );
             }
           }
         }
@@ -424,15 +389,13 @@ export function useAgentStream() {
           const errorMsg =
             err instanceof Error ? err.message : "Stream failed";
           setStreamingError(errorMsg);
-          setMessages((prev) => {
-            const updated = [...prev];
-            const last = updated[updated.length - 1];
-            if (last?.role === "agent") {
-              last.streamingError = true;
-              last.content = errorMsg;
-            }
-            return updated;
-          });
+          setMessages((prev) =>
+            updateLastAgentMessage(prev, (msg) => ({
+              ...msg,
+              streamingError: true,
+              content: errorMsg,
+            }))
+          );
         }
       } finally {
         setIsStreaming(false);

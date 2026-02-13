@@ -9,6 +9,8 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { uploadLog } from "@/lib/api";
+import { formatFileSize } from "@/lib/fetch";
+import { MAX_FILE_SIZE_BYTES } from "@/lib/constants";
 import type { RunSummary } from "@/types/dbt";
 
 interface UploadFormProps {
@@ -32,6 +34,13 @@ export function UploadForm({ onUploadComplete }: UploadFormProps) {
       "application/json": [".json"],
     },
     maxFiles: 1,
+    maxSize: MAX_FILE_SIZE_BYTES,
+    onDropRejected: (rejections) => {
+      const rejection = rejections[0];
+      if (rejection?.errors?.[0]?.code === "file-too-large") {
+        toast.error("File is too large. Maximum size is 50MB.");
+      }
+    },
   });
 
   const handleUpload = async () => {
@@ -43,10 +52,11 @@ export function UploadForm({ onUploadComplete }: UploadFormProps) {
       toast.success(`Successfully parsed ${summary.test_results_count} test results`);
       onUploadComplete(summary);
       setSelectedFile(null);
-    } catch (error) {
-      toast.error(
-        error instanceof Error ? error.message : "Failed to upload log file"
-      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to upload log file";
+      toast.error(message, {
+        description: "Please check the file format and try again.",
+      });
     } finally {
       setIsUploading(false);
     }
@@ -75,7 +85,7 @@ export function UploadForm({ onUploadComplete }: UploadFormProps) {
                 <div>
                   <p className="font-medium">{selectedFile.name}</p>
                   <p className="text-sm text-muted-foreground">
-                    {(selectedFile.size / 1024).toFixed(1)} KB
+                    {formatFileSize(selectedFile.size)}
                   </p>
                 </div>
               </>

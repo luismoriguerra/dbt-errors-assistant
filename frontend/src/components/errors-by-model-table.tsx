@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
+import { STATUS_COLORS } from "@/lib/constants";
 import type { ErrorRow } from "@/types/dbt";
 
 interface ModelGroup {
@@ -18,13 +19,6 @@ interface ModelGroup {
 interface ErrorsByModelTableProps {
   errors: ErrorRow[];
 }
-
-const statusColors: Record<string, string> = {
-  FAIL: "text-red-600 bg-red-50 dark:bg-red-950",
-  ERROR: "text-red-600 bg-red-50 dark:bg-red-950",
-  WARN: "text-yellow-600 bg-yellow-50 dark:bg-yellow-950",
-  PASS: "text-green-600 bg-green-50 dark:bg-green-950",
-};
 
 export function ErrorsByModelTable({ errors }: ErrorsByModelTableProps) {
   const [expandedModels, setExpandedModels] = useState<Set<string>>(new Set());
@@ -78,23 +72,25 @@ export function ErrorsByModelTable({ errors }: ErrorsByModelTableProps) {
       </div>
 
       <div className="border rounded-lg overflow-hidden">
-        <table className="w-full">
+        <table className="w-full" role="grid" aria-label="Errors grouped by model">
           <thead className="bg-muted/50">
             <tr>
-              <th className="w-10 px-3 py-3"></th>
-              <th className="text-left px-3 py-3 text-sm font-medium">
+              <th scope="col" className="w-10 px-3 py-3">
+                <span className="sr-only">Expand</span>
+              </th>
+              <th scope="col" className="text-left px-3 py-3 text-sm font-medium">
                 Model Name
               </th>
-              <th className="text-left px-3 py-3 text-sm font-medium w-28">
+              <th scope="col" className="text-left px-3 py-3 text-sm font-medium w-28">
                 Error Count
               </th>
-              <th className="text-left px-3 py-3 text-sm font-medium w-32">
+              <th scope="col" className="text-left px-3 py-3 text-sm font-medium w-32">
                 Failing Rows
               </th>
-              <th className="text-left px-3 py-3 text-sm font-medium w-40">
+              <th scope="col" className="text-left px-3 py-3 text-sm font-medium w-40">
                 Statuses
               </th>
-              <th className="text-left px-3 py-3 text-sm font-medium">
+              <th scope="col" className="text-left px-3 py-3 text-sm font-medium">
                 Test Types
               </th>
             </tr>
@@ -128,17 +124,28 @@ interface ModelGroupRowProps {
 }
 
 function ModelGroupRow({ group, isExpanded, onToggle }: ModelGroupRowProps) {
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onToggle();
+    }
+  };
+
   return (
     <>
       <tr
         className="hover:bg-muted/50 cursor-pointer transition-colors"
         onClick={onToggle}
+        onKeyDown={handleKeyDown}
+        tabIndex={0}
+        role="row"
+        aria-expanded={isExpanded}
       >
         <td className="px-3 py-3">
           {isExpanded ? (
-            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+            <ChevronDown className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           ) : (
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+            <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           )}
         </td>
         <td className="px-3 py-3">
@@ -155,7 +162,7 @@ function ModelGroupRow({ group, isExpanded, onToggle }: ModelGroupRowProps) {
             {group.statuses.map((status) => (
               <span
                 key={status}
-                className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${statusColors[status] || ""}`}
+                className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${STATUS_COLORS[status] || ""}`}
               >
                 {status}
               </span>
@@ -203,7 +210,7 @@ function ModelGroupRow({ group, isExpanded, onToggle }: ModelGroupRowProps) {
                         </td>
                         <td className="px-3 py-2">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${statusColors[error.status] || ""}`}
+                            className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${STATUS_COLORS[error.status] || ""}`}
                           >
                             {error.status}
                           </span>
