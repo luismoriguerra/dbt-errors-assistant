@@ -59,3 +59,15 @@ MAX_UPLOAD_BYTES: int = int(os.getenv("MAX_UPLOAD_BYTES", str(50 * 1024 * 1024))
 GITHUB_TOKEN: str = os.getenv("GITHUB_TOKEN", "")
 GITHUB_REPO: str = os.getenv("GITHUB_REPO", "linuxfoundation/lf-dbt")
 GITHUB_DEFAULT_BRANCH: str = os.getenv("GITHUB_DEFAULT_BRANCH", "main")
+
+# ---------------------------------------------------------------------------
+# Snowflake (Analytics warehouse for dbt model data review)
+# ---------------------------------------------------------------------------
+SNOWFLAKE_ACCOUNT: str = os.getenv("SNOWFLAKE_ACCOUNT", "")
+SNOWFLAKE_USER: str = os.getenv("DBT_ENV_SECRET_USER", "")
+SNOWFLAKE_PASSWORD: str = os.getenv("DBT_ENV_SECRET_PASS", "")
+SNOWFLAKE_DATABASE: str = os.getenv("DBT_ENV_DATABASE", "ANALYTICS_DEV")
+SNOWFLAKE_SCHEMA: str = os.getenv("DBT_DEFAULT_SCHEMA", "")
+SNOWFLAKE_WAREHOUSE: str = os.getenv("DBT_ENV_WAREHOUSE", "DBT_DEV")
+SNOWFLAKE_ROLE: str = os.getenv("DBT_ENV_ROLE", "")
+SNOWFLAKE_PRIVATE_KEY_PATH: str = os.getenv("PRIVATE_KEY_PATH", "")

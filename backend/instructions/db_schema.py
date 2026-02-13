@@ -32,9 +32,9 @@ The PostgreSQL database contains three tables that store dbt build/test run data
    - status (VARCHAR 20) - Test status: pass, fail, warn, error, skip
    - failure_count (INTEGER) - Number of failing rows
    - duration_secs (FLOAT) - Test execution time
-   - test_type (VARCHAR 100) - Category of test (e.g., not_null, unique, accepted_values, relationships, custom)
-   - data_layer (VARCHAR 50) - Data layer (e.g., staging, intermediate, marts)
-   - domain (VARCHAR 100) - Business domain
+   - test_type (TEXT) - Category of test (e.g., not_null, unique, accepted_values, relationships, custom)
+   - data_layer (TEXT) - Data layer (e.g., staging, intermediate, marts)
+   - domain (TEXT) - Business domain
    - model_name (TEXT) - The dbt model being tested
    - sequence_num (INTEGER) - Order in the run output
    - timestamp (VARCHAR 50) - Timestamp from the log

@@ -19,6 +19,8 @@ dependencies = [
     "langwatch",
     "openinference-instrumentation-agno",
     "PyGithub",
+    "snowflake-connector-python",
+    "cryptography",
 ]
 
 [project.optional-dependencies]

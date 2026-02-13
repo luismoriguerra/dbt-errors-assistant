@@ -1,8 +1,9 @@
 """
 dbt-team definition.
 
-A Team (Supervisor pattern) that coordinates the dbt-agent and github-agent
-to provide comprehensive dbt error analysis and debugging.
+A Team (Supervisor pattern) that coordinates the dbt-agent, github-agent,
+and snowflake-agent to provide comprehensive dbt error analysis, debugging,
+and data review.
 """
 
 from agno.db.postgres import PostgresDb
@@ -10,6 +11,7 @@ from agno.team import Team
 
 from agents.dbt_agent import dbt_agent
 from agents.github_agent import github_agent
+from agents.snowflake_agent import snowflake_agent
 from config import AGENT_DB_URL, MODEL
 from instructions.team import TEAM_INSTRUCTIONS
 
@@ -24,7 +26,7 @@ team_db = PostgresDb(db_url=AGENT_DB_URL)
 dbt_team = Team(
     name="dbt-team",
     model=MODEL,
-    members=[dbt_agent, github_agent],
+    members=[dbt_agent, github_agent, snowflake_agent],
     db=team_db,
     instructions=TEAM_INSTRUCTIONS,
     add_history_to_context=True,
