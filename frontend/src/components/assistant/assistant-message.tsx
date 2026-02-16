@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { User, Bot, AlertTriangle } from "lucide-react";
@@ -71,7 +72,7 @@ interface AssistantMessageProps {
   message: ChatMessage;
 }
 
-export function AssistantMessage({ message }: AssistantMessageProps) {
+export const AssistantMessage = memo(function AssistantMessage({ message }: AssistantMessageProps) {
   const isUser = message.role === "user";
 
   return (
@@ -155,4 +156,4 @@ export function AssistantMessage({ message }: AssistantMessageProps) {
       )}
     </div>
   );
-}
+});

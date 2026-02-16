@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { use } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Loader2, MessageSquare } from "lucide-react";
+import { ArrowLeft, Loader2, MessageSquare, CheckCircle, AlertTriangle, ExternalLink, Activity } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,23 @@ import { BreakdownCharts } from "@/components/breakdown-charts";
 import { ErrorsTable } from "@/components/errors-table";
 import { ErrorsByModelTable } from "@/components/errors-by-model-table";
 import { getRun, getRunErrors } from "@/lib/api";
+import { formatRelativeTime } from "@/lib/utils";
+import { useBackgroundAnalysis, type Analysis } from "@/contexts/background-analysis-context";
 import type { RunDetail, ErrorRow, ErrorFilters } from "@/types/dbt";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function formatAnalysisKey(key: string): string {
+  if (key.startsWith("error-")) return `Error #${key.slice(6)}`;
+  if (key.startsWith("model-")) return `Model: ${key.slice(6)}`;
+  return key;
+}
+
+// ---------------------------------------------------------------------------
+// Component
+// ---------------------------------------------------------------------------
 
 interface ReportPageProps {
   params: Promise<{ id: string }>;
@@ -35,6 +51,16 @@ export default function ReportPage({ params }: ReportPageProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [isErrorsLoading, setIsErrorsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const { analyses } = useBackgroundAnalysis();
+  const reportAnalyses = useMemo(() => {
+    const list: Analysis[] = [];
+    for (const a of analyses.values()) {
+      if (a.reportId === runId) list.push(a);
+    }
+    list.sort((a, b) => b.startedAt - a.startedAt);
+    return list;
+  }, [analyses, runId]);
 
   // Fetch run data once
   useEffect(() => {
@@ -158,6 +184,53 @@ export default function ReportPage({ params }: ReportPageProps) {
           </Button>
         </div>
       </div>
+
+      {/* Background analyses for this report */}
+      {reportAnalyses.length > 0 && (
+        <Card className="mb-8">
+          <CardContent className="py-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Activity className="h-4 w-4 text-primary" />
+              <h3 className="text-sm font-semibold">Background Analyses</h3>
+              {reportAnalyses.some((a) => a.status === "running") && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/30 px-2 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  In progress
+                </span>
+              )}
+            </div>
+            <ul className="divide-y divide-border rounded-lg border">
+              {reportAnalyses.map((a) => (
+                <li key={a.key}>
+                  <Link
+                    href={`/report/${id}/assistant?session=${a.sessionId}`}
+                    className="flex items-center justify-between gap-3 px-3 py-2.5 hover:bg-muted/50 transition-colors group"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      {a.status === "running" && (
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-500" />
+                      )}
+                      {a.status === "completed" && (
+                        <CheckCircle className="h-4 w-4 shrink-0 text-green-500" />
+                      )}
+                      {a.status === "error" && (
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-red-500" />
+                      )}
+                      <span className="text-sm truncate">{formatAnalysisKey(a.key)}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs text-muted-foreground">
+                        {formatRelativeTime(a.startedAt)}
+                      </span>
+                      <ExternalLink className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="space-y-8">
         <CollapsibleCard title="Run Metadata">

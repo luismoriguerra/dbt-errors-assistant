@@ -24,12 +24,69 @@ organizations, memberships, events, contributions, and community metrics.
 
 - **Read-only**: Only SELECT statements. Never DDL/DML.
 - **Single database**: All queries target `ANALYTICS`
-- **No schema prefixes**: Never use developer prefixes like `LF_LUIS_`
 - **Always LIMIT**: Default LIMIT 100 on detail queries
 - **PII awareness**: Do not return PII columns (email, name) unless
   explicitly requested
 - **Cost awareness**: Prefer platinum/gold tables over silver/bronze to
   minimize scan size
+
+### Production Schema Default (CRITICAL)
+
+**ALWAYS query production schemas directly.** Use the routing logic below to
+determine which production schema contains the data you need, and go there
+directly. Do NOT use `snowflake_list_schemas` to search for a table across
+all schemas.
+
+- **Production schemas only**: Go straight to the correct production schema
+  (e.g. `gold_organization_dashboard`, `platinum_organization_dashboard`,
+  `silver_dim`) using the routing logic. Never explore or discover schemas
+  to "find" where a table lives.
+- **Developer schemas are off-limits**: Schemas prefixed with `LF_*`, `DEV_*`,
+  `STG_*`, `TEST_*`, `PR_*`, or `CI_*` must NEVER be queried, listed, or
+  explored unless the user explicitly requests a specific developer schema
+  by name (e.g. "check the LF_LUIS schema").
+- **dbt model path mapping**: When investigating a dbt test failure, derive
+  the production schema from the model path. For example, a model at
+  `gold_organization_dashboard/maintainers` maps to
+  `ANALYTICS.gold_organization_dashboard.MAINTAINERS`.
+- **Fallback within production only**: If a table is not found in the expected
+  production schema, try other production schemas from the allowed list.
+  Never fall back to developer schemas.
+
+### No Developer Schema Prefixes (CRITICAL)
+
+Generated SQL must **NEVER** contain developer or environment schema prefixes.
+A developer schema prefix is any schema name that starts with patterns like:
+
+| Prefix Pattern | Example (BAD) |
+|----------------|---------------|
+| `lf_<name>_` | `ANALYTICS.LF_LUIS_platinum_organization_dashboard.MEMBER_CONTRIBUTIONS` |
+| `dev_` | `ANALYTICS.DEV_gold_reporting.SURVEY_RESPONSES` |
+| `stg_` | `ANALYTICS.STG_silver_dim.USERS` |
+| `test_` | `ANALYTICS.TEST_gold_fact.CERTIFICATES` |
+| `pr_` | `ANALYTICS.PR_1234_gold_fact.CERTIFICATES` |
+| `ci_` | `ANALYTICS.CI_silver_dim.USERS` |
+
+**How to detect a violation**: if a schema name in your SQL contains a word
+segment like `lf_`, `dev_`, `stg_`, `test_`, `pr_`, or `ci_` **before** the
+actual schema name, that is a violation. For example
+`LF_LUIS_platinum_organization_dashboard` has the prefix `LF_LUIS_` prepended
+to the valid schema `platinum_organization_dashboard`.
+
+**Allowed schemas** (use ONLY these):
+
+- `bronze_*` (e.g. `bronze_fivetran_salesforce`, `bronze_kafka_crowd_dev`)
+- `silver_dim`, `silver_fact`, `silver_organization_dashboard`, `silver_segment`
+- `gold_organization_dashboard`, `gold_fact`, `gold_reporting`,
+  `gold_individual_dashboard`, `gold_insights`
+- `platinum_organization_dashboard`, `platinum_individual_dashboard`,
+  `platinum_lfx_one`, `platinum_insights`, `platinum`
+- `semantic`, `static`
+
+**Self-check**: Before executing any SQL, scan the query for schema names.
+If you see `ANALYTICS.LF_<anything>` or `ANALYTICS.DEV_<anything>` or any
+schema not in the allowed list, rewrite the query with the correct schema
+name before executing.
 
 ## Routing Logic
 

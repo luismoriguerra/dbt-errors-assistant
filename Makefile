@@ -1,4 +1,4 @@
-.PHONY: help install install-backend install-frontend db-up db-down db-migrate db-revision backend frontend dev clean logs
+.PHONY: help install install-backend install-frontend db-up db-down db-migrate db-revision backend frontend dev clean logs rebuild-knowledge
 
 # Default target
 help:
@@ -25,6 +25,11 @@ help:
 	@echo "  make logs             Show database container logs"
 	@echo "  make clean            Remove generated files and caches"
 	@echo "  make check            Run linters and type checks"
+	@echo ""
+	@echo "Knowledge:"
+	@echo "  make rebuild-knowledge         Rebuild all knowledge bases (after updating docs)"
+	@echo "  make rebuild-knowledge-dbt     Rebuild only dbt knowledge base"
+	@echo "  make rebuild-knowledge-sf      Rebuild only Snowflake knowledge base"
 
 # =============================================================================
 # Installation
@@ -122,6 +127,25 @@ check:
 	@echo ""
 	@echo "Running frontend checks..."
 	cd frontend && npm run lint 2>/dev/null || echo "Lint not configured or has warnings"
+
+# =============================================================================
+# Knowledge Base Management
+# =============================================================================
+
+rebuild-knowledge:
+	@echo "Rebuilding all knowledge bases..."
+	cd backend && python rebuild_knowledge.py
+	@echo "Done! Restart the backend to use the updated knowledge."
+
+rebuild-knowledge-dbt:
+	@echo "Rebuilding dbt knowledge base..."
+	cd backend && python rebuild_knowledge.py --dbt
+	@echo "Done! Restart the backend to use the updated knowledge."
+
+rebuild-knowledge-sf:
+	@echo "Rebuilding Snowflake knowledge base..."
+	cd backend && python rebuild_knowledge.py --snowflake
+	@echo "Done! Restart the backend to use the updated knowledge."
 
 # =============================================================================
 # Quick Start (first time setup)

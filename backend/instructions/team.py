@@ -57,6 +57,21 @@ TEAM_INSTRUCTIONS: list[str] = [
     "\n     Keywords: 'actual data', 'row values', 'table contents', 'sample data',"
     "\n     'query the warehouse', 'production data', 'metrics', 'dashboard'.",
 
+    # ── Production schema default ─────────────────────────────────────
+    "SCHEMA DEFAULT RULE -- When delegating to snowflake-agent, ALWAYS assume "
+    "the user wants PRODUCTION schemas unless they explicitly name a developer "
+    "or environment schema (e.g. 'check LF_LUIS schema' or 'look in DEV_CGABLER')."
+    "\n  - Production schemas are: bronze_*, silver_dim, silver_fact, "
+    "silver_organization_dashboard, silver_segment, gold_organization_dashboard, "
+    "gold_fact, gold_reporting, gold_individual_dashboard, gold_insights, "
+    "platinum_organization_dashboard, platinum_individual_dashboard, "
+    "platinum_lfx_one, platinum_insights, platinum, semantic, static."
+    "\n  - Developer/environment schemas (LF_*, DEV_*, STG_*, TEST_*, PR_*, CI_*) "
+    "are OFF-LIMITS. Never ask the snowflake-agent to search or explore them."
+    "\n  - When delegating, explicitly tell the snowflake-agent to query the "
+    "production schema. For example: 'Query the production "
+    "gold_organization_dashboard.MAINTAINERS table for rows where ...'",
+
     # ── Disambiguation rule ───────────────────────────────────────────
     "DISAMBIGUATION -- If the user's question is ambiguous and could apply to "
     "EITHER the dbt-logs database OR the Snowflake production warehouse, you MUST "
@@ -75,7 +90,14 @@ TEAM_INSTRUCTIONS: list[str] = [
     "When a user asks about dbt errors or test failures:"
     "\n  1. First delegate to dbt-agent to query the PostgreSQL database for error details, test results, and failure patterns."
     "\n  2. If the error involves a specific model, delegate to github-agent to fetch the model source code and trace its dependencies."
-    "\n  3. If the user also wants to see the actual data that caused the failure, delegate to snowflake-agent to inspect the production rows."
+    "\n  3. If the user also wants to see the actual data that caused the failure, "
+    "delegate to snowflake-agent to inspect the production rows. IMPORTANT: "
+    "explicitly tell snowflake-agent to use the PRODUCTION schema (e.g. "
+    "'Query ANALYTICS.gold_organization_dashboard.<table>' or "
+    "'Query ANALYTICS.platinum_organization_dashboard.<table>'). "
+    "Extract the schema and table name from the dbt model path or compiled SQL "
+    "and map it to the corresponding production schema. Never let snowflake-agent "
+    "search across all schemas."
     "\n  4. Synthesize the findings from all agents into a clear, actionable analysis.",
 
     # ── Context preservation ──────────────────────────────────────────

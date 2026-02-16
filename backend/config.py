@@ -40,7 +40,9 @@ AGENT_DB_URL = get_db_url(driver="psycopg")
 # ---------------------------------------------------------------------------
 CORS_ORIGINS: list[str] = [
     origin.strip()
-    for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+    for origin in os.getenv(
+        "CORS_ORIGINS", "http://localhost:3000,https://os.agno.com"
+    ).split(",")
 ]
 
 # ---------------------------------------------------------------------------

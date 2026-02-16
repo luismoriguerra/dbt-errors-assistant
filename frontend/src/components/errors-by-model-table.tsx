@@ -5,17 +5,10 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, MessageSquare } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
+import { RunAnalysisButton } from "@/components/run-analysis-button";
+import { buildModelContextMessage, type ModelGroup } from "@/lib/context-messages";
 import { STATUS_COLORS } from "@/lib/constants";
 import type { ErrorRow } from "@/types/dbt";
-
-interface ModelGroup {
-  modelName: string;
-  errors: ErrorRow[];
-  errorCount: number;
-  totalFailingRows: number;
-  statuses: string[];
-  testTypes: string[];
-}
 
 interface ErrorsByModelTableProps {
   errors: ErrorRow[];
@@ -125,21 +118,6 @@ interface ModelGroupRowProps {
   isExpanded: boolean;
   onToggle: () => void;
   reportId: number;
-}
-
-function buildModelContextMessage(group: ModelGroup): string {
-  const lines = ["Please review these dbt test failures for this model and help me debug them:", ""];
-  lines.push(`- **Model:** ${group.modelName}`);
-  lines.push(`- **Error Count:** ${group.errorCount}`);
-  lines.push(`- **Total Failing Rows:** ${group.totalFailingRows.toLocaleString()}`);
-  lines.push(`- **Statuses:** ${group.statuses.join(", ")}`);
-  lines.push(`- **Test Types:** ${group.testTypes.join(", ")}`);
-  lines.push("");
-  lines.push("**Failing Tests:**");
-  for (const error of group.errors) {
-    lines.push(`- ${error.test_name} (${error.status}, ${error.failure_count?.toLocaleString() || 0} rows)`);
-  }
-  return lines.join("\n");
 }
 
 function ModelGroupRow({ group, isExpanded, onToggle, reportId }: ModelGroupRowProps) {
@@ -266,6 +244,11 @@ function ModelGroupRow({ group, isExpanded, onToggle, reportId }: ModelGroupRowP
                     <MessageSquare className="h-4 w-4 mr-2" />
                     Ask assistant
                   </button>
+                  <RunAnalysisButton
+                    analysisKey={`model-${group.modelName}`}
+                    reportId={reportId}
+                    contextMessage={buildModelContextMessage(group)}
+                  />
                 </div>
               </motion.div>
             </td>

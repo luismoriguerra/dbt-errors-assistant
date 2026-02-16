@@ -10,7 +10,9 @@ import json
 import logging
 import os
 import re
+from contextlib import contextmanager
 from functools import lru_cache
+from typing import Optional
 
 import snowflake.connector
 from snowflake.connector.errors import DatabaseError, ProgrammingError
@@ -32,6 +34,11 @@ logger = logging.getLogger(__name__)
 # Constants
 # ---------------------------------------------------------------------------
 MAX_ROWS = 1000
+
+# Production database name -- the agent ALWAYS queries ANALYTICS (production),
+# never ANALYTICS_DEV or other dev databases, regardless of the user's local
+# dbt environment configuration.
+PRODUCTION_DATABASE = "ANALYTICS"
 BLOCKED_KEYWORDS = re.compile(
     r"\b(INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|TRUNCATE|REPLACE|MERGE|GRANT|REVOKE|EXEC|EXECUTE)\b",
     re.IGNORECASE,
@@ -170,6 +177,51 @@ def _serialize_cell(cell):
 
 
 # ---------------------------------------------------------------------------
+# Developer schema detection (single source of truth)
+# ---------------------------------------------------------------------------
+
+_DEV_PREFIXES = ("LF_", "DEV_", "STG_", "TEST_", "PR_", "CI_")
+
+# Regex to detect developer schema prefixes in SQL text
+DEV_SCHEMA_PATTERN = re.compile(
+    r"\b(ANALYTICS_DEV|LF_\w+|DEV_\w+|STG_\w+|TEST_\w+|PR_\w+|CI_\w+)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_dev_schema(name: str) -> bool:
+    """Return True if *name* looks like a developer/environment schema."""
+    return name.upper().startswith(_DEV_PREFIXES)
+
+
+def _reject_dev_schema(schema_name: str) -> Optional[str]:
+    """Return an error message if *schema_name* is a dev schema, else None."""
+    if _is_dev_schema(schema_name):
+        return (
+            f"Error: '{schema_name}' is a developer/environment schema. "
+            "Only production schemas are allowed. Use schemas like: "
+            "gold_organization_dashboard, platinum_organization_dashboard, silver_dim, etc."
+        )
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Cursor context manager
+# ---------------------------------------------------------------------------
+
+
+@contextmanager
+def _cursor():
+    """Yield a Snowflake cursor and close it automatically."""
+    conn = _get_connection()
+    cur = conn.cursor()
+    try:
+        yield cur
+    finally:
+        cur.close()
+
+
+# ---------------------------------------------------------------------------
 # Tool functions
 # ---------------------------------------------------------------------------
 
@@ -182,10 +234,15 @@ def snowflake_run_query(sql: str) -> str:
     Only SELECT statements are allowed -- DDL/DML (INSERT, UPDATE, DELETE, DROP,
     CREATE, ALTER, etc.) will be rejected.
 
+    IMPORTANT: Queries must target the ANALYTICS database with production schemas only.
+    Developer databases (ANALYTICS_DEV) and developer schemas (LF_*, DEV_*, etc.)
+    are not allowed and will be rejected.
+
     Results are capped at 1000 rows and returned as JSON with columns and data.
 
     Args:
         sql: A valid SQL SELECT statement to execute against the ANALYTICS database.
+             Must use production schemas (gold_*, platinum_*, silver_*, bronze_*).
 
     Returns:
         A JSON string with columns, data rows, and row_count, or an error message.
@@ -198,17 +255,25 @@ def snowflake_run_query(sql: str) -> str:
             "DDL/DML operations (INSERT, UPDATE, DELETE, DROP, CREATE, ALTER, etc.) are not permitted."
         )
 
+    # Safety: reject developer databases and schemas
+    dev_match = DEV_SCHEMA_PATTERN.search(stripped)
+    if dev_match:
+        matched = dev_match.group(1)
+        return (
+            f"Blocked: Query contains developer/environment reference '{matched}'. "
+            "Only the ANALYTICS database with production schemas is allowed. "
+            "Use: ANALYTICS.gold_organization_dashboard, ANALYTICS.platinum_organization_dashboard, etc."
+        )
+
     # Safety: enforce LIMIT if not present
     if not re.search(r"\bLIMIT\b", stripped, re.IGNORECASE):
         sql = f"{stripped}\nLIMIT {MAX_ROWS}"
 
-    conn = _get_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(sql)
+    with _cursor() as cur:
+        cur.execute(sql)
 
-        columns = [desc[0] for desc in cursor.description] if cursor.description else []
-        rows = cursor.fetchall()
+        columns = [desc[0] for desc in cur.description] if cur.description else []
+        rows = cur.fetchall()
 
         data = [
             {col: _serialize_cell(cell) for col, cell in zip(columns, row)}
@@ -221,8 +286,6 @@ def snowflake_run_query(sql: str) -> str:
             "row_count": len(data),
         }
         return json.dumps(result, indent=2)
-    finally:
-        cursor.close()
 
 
 @snowflake_error_handler("schema listing")
@@ -233,22 +296,23 @@ def snowflake_list_schemas() -> str:
     gold_organization_dashboard, platinum_*) so you can find the right tables
     to query.
 
+    IMPORTANT: Only production schemas are returned. Developer schemas (LF_*,
+    DEV_*, STG_*, TEST_*, PR_*, CI_*) are filtered out.
+
     Returns:
         A formatted list of schema names, or an error message.
     """
-    conn = _get_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(f"SHOW SCHEMAS IN DATABASE {SNOWFLAKE_DATABASE}")
-        schemas = [row[1] for row in cursor.fetchall()]  # Column 1 is schema name
+    with _cursor() as cur:
+        cur.execute(f"SHOW SCHEMAS IN DATABASE {PRODUCTION_DATABASE}")
+        all_schemas = [row[1] for row in cur.fetchall()]
+
+        schemas = [s for s in all_schemas if not _is_dev_schema(s)]
 
         if not schemas:
-            return f"No schemas found in database {SNOWFLAKE_DATABASE}."
+            return f"No production schemas found in database {PRODUCTION_DATABASE}."
 
-        header = f"Schemas in {SNOWFLAKE_DATABASE} ({len(schemas)} total):\n"
+        header = f"Production schemas in {PRODUCTION_DATABASE} ({len(schemas)} total):\n"
         return header + "\n".join(f"  - {s}" for s in sorted(schemas))
-    finally:
-        cursor.close()
 
 
 @snowflake_error_handler("table listing")
@@ -260,32 +324,33 @@ def snowflake_list_tables(schema_name: str) -> str:
 
     Args:
         schema_name: The schema name (e.g. 'gold_organization_dashboard', 'silver_dim', 'platinum_lfx_one').
+                     Must be a production schema -- developer schemas are not allowed.
 
     Returns:
         A formatted list of table/view names with row counts, or an error message.
     """
-    conn = _get_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(f"SHOW TABLES IN {SNOWFLAKE_DATABASE}.{schema_name}")
-        tables = [(row[1], row[5]) for row in cursor.fetchall()]  # name, row_count
+    rejection = _reject_dev_schema(schema_name)
+    if rejection:
+        return rejection
 
-        cursor.execute(f"SHOW VIEWS IN {SNOWFLAKE_DATABASE}.{schema_name}")
-        views = [(row[1], "view") for row in cursor.fetchall()]
+    with _cursor() as cur:
+        cur.execute(f"SHOW TABLES IN {PRODUCTION_DATABASE}.{schema_name}")
+        tables = [(row[1], row[5]) for row in cur.fetchall()]
+
+        cur.execute(f"SHOW VIEWS IN {PRODUCTION_DATABASE}.{schema_name}")
+        views = [(row[1], "view") for row in cur.fetchall()]
 
         all_objects = tables + views
 
         if not all_objects:
-            return f"No tables or views found in {SNOWFLAKE_DATABASE}.{schema_name}."
+            return f"No tables or views found in {PRODUCTION_DATABASE}.{schema_name}."
 
-        header = f"Tables/Views in {SNOWFLAKE_DATABASE}.{schema_name} ({len(all_objects)} total):\n"
+        header = f"Tables/Views in {PRODUCTION_DATABASE}.{schema_name} ({len(all_objects)} total):\n"
         lines = []
         for name, info in sorted(all_objects, key=lambda x: x[0]):
             lines.append(f"  - {name}  (rows: {info})")
 
         return header + "\n".join(lines)
-    finally:
-        cursor.close()
 
 
 @snowflake_error_handler("table description")
@@ -298,21 +363,24 @@ def snowflake_describe_table(schema_name: str, table_name: str) -> str:
 
     Args:
         schema_name: The schema name (e.g. 'gold_organization_dashboard').
+                     Must be a production schema -- developer schemas are not allowed.
         table_name: The table name (e.g. 'CODE_CONTRIBUTIONS').
 
     Returns:
         A formatted column listing with name, type, nullable, and comment info.
     """
-    conn = _get_connection()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(f"DESCRIBE TABLE {SNOWFLAKE_DATABASE}.{schema_name}.{table_name}")
-        columns = cursor.fetchall()
+    rejection = _reject_dev_schema(schema_name)
+    if rejection:
+        return rejection
+
+    with _cursor() as cur:
+        cur.execute(f"DESCRIBE TABLE {PRODUCTION_DATABASE}.{schema_name}.{table_name}")
+        columns = cur.fetchall()
 
         if not columns:
-            return f"No columns found for {SNOWFLAKE_DATABASE}.{schema_name}.{table_name}."
+            return f"No columns found for {PRODUCTION_DATABASE}.{schema_name}.{table_name}."
 
-        header = f"Columns in {SNOWFLAKE_DATABASE}.{schema_name}.{table_name}:\n"
+        header = f"Columns in {PRODUCTION_DATABASE}.{schema_name}.{table_name}:\n"
         lines = []
         for col in columns:
             name = col[0]
@@ -325,8 +393,6 @@ def snowflake_describe_table(schema_name: str, table_name: str) -> str:
             lines.append(detail)
 
         return header + "\n".join(lines)
-    finally:
-        cursor.close()
 
 
 # ---------------------------------------------------------------------------

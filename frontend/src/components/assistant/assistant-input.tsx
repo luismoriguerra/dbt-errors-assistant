@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback, type KeyboardEvent } from "react";
+import { memo, useState, useRef, useCallback, type KeyboardEvent } from "react";
 import { Send, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -11,7 +11,7 @@ interface AssistantInputProps {
   disabled?: boolean;
 }
 
-export function AssistantInput({
+export const AssistantInput = memo(function AssistantInput({
   onSend,
   onCancel,
   isStreaming,
@@ -90,4 +90,4 @@ export function AssistantInput({
       </p>
     </div>
   );
-}
+});

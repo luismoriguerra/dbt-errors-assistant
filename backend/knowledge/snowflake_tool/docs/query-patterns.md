@@ -182,6 +182,63 @@ ORDER BY nps_score DESC
 
 ## Anti-Patterns (Avoid)
 
+### Never search all schemas to find a table
+
+The routing logic already tells you which production schema to use. Do not
+use `snowflake_list_schemas` to scan all schemas looking for a table.
+
+```
+-- BAD: listing all schemas to find where MAINTAINERS lives
+snowflake_list_schemas()  →  finds LF_LUIS_gold_organization_dashboard, DEV_CGABLER_gold_organization_dashboard, gold_organization_dashboard
+                          →  queries LF_LUIS_ first (WRONG)
+
+-- GOOD: go directly to the production schema
+SELECT ... FROM ANALYTICS.gold_organization_dashboard.MAINTAINERS ...
+```
+
+### Never query a developer schema to verify data exists
+
+Even to "check if data is there," developer schemas are off-limits. Always
+inspect data in production schemas only.
+
+```sql
+-- BAD: checking a developer schema for data
+SELECT COUNT(*) FROM ANALYTICS.LF_LUIS_gold_organization_dashboard.MAINTAINERS
+
+-- BAD: comparing data across dev and prod schemas
+SELECT COUNT(*) FROM ANALYTICS.DEV_CGABLER_gold_organization_dashboard.MAINTAINERS
+
+-- GOOD: only query production
+SELECT COUNT(*) FROM ANALYTICS.gold_organization_dashboard.MAINTAINERS
+```
+
+### Never use developer schema prefixes
+
+Developer schemas like `LF_LUIS_`, `DEV_`, `STG_`, `TEST_`, `PR_`, `CI_`
+are personal or CI/CD schemas. Generated SQL must always use the production
+schema names directly.
+
+```sql
+-- BAD: developer schema prefix
+SELECT account_name
+FROM ANALYTICS.LF_LUIS_platinum_organization_dashboard.MEMBER_CONTRIBUTIONS
+WHERE time_range_name = 'current_year'
+
+-- BAD: dev environment prefix
+SELECT account_name
+FROM ANALYTICS.DEV_gold_organization_dashboard.CODE_CONTRIBUTIONS
+WHERE time_range_name = 'current_year'
+
+-- GOOD: production schema only
+SELECT account_name
+FROM ANALYTICS.platinum_organization_dashboard.MEMBER_CONTRIBUTIONS
+WHERE time_range_name = 'current_year'
+```
+
+**Detection rule**: If any schema name in your query contains `lf_`, `dev_`,
+`stg_`, `test_`, `pr_`, or `ci_` before the actual schema name, strip the
+prefix and use only the base schema.
+
 ### Never compute date ranges manually when `time_range_name` exists
 
 ```sql

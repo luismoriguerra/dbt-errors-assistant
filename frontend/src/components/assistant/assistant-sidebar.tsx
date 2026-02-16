@@ -1,35 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { Plus, MessageSquare, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, formatRelativeTime } from "@/lib/utils";
 import { getAgentSessions, deleteSession } from "@/lib/api";
 import type { SessionEntry } from "@/lib/api";
 
 const PAGE_SIZE = 10;
-
-/** Compact relative-time formatter (e.g. "2h ago", "3d ago"). */
-function timeAgo(value: string | number | undefined): string | null {
-  if (value === undefined || value === null) return null;
-  const ms =
-    typeof value === "string" ? new Date(value).getTime() : value;
-  if (Number.isNaN(ms) || ms <= 0) return null;
-
-  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-
-  if (diffSec < 60) return "just now";
-  const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months}mo ago`;
-  return `${Math.floor(months / 12)}y ago`;
-}
 
 interface AssistantSidebarProps {
   teamId: string;
@@ -41,7 +20,7 @@ interface AssistantSidebarProps {
   refreshKey: number;
 }
 
-export function AssistantSidebar({
+export const AssistantSidebar = memo(function AssistantSidebar({
   teamId,
   reportId,
   currentSessionId,
@@ -146,7 +125,7 @@ export function AssistantSidebar({
         ) : (
           <>
             {sessions.map((session) => {
-              const ago = timeAgo(
+              const ago = formatRelativeTime(
                 session.last_message_at ?? session.updated_at
               );
               return (
@@ -207,4 +186,4 @@ export function AssistantSidebar({
       </div>
     </div>
   );
-}
+});

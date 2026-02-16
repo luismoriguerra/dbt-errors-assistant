@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { ChevronDown, ChevronRight, Database, Github, Loader2, CheckCircle2, XCircle, Bot } from "lucide-react";
 import type { ToolCall } from "@/hooks/use-agent-stream";
 import { cn } from "@/lib/utils";
@@ -48,7 +48,7 @@ function getAgentBadge(agentName?: string): {
   };
 }
 
-export function AssistantToolCall({ toolCall }: AssistantToolCallProps) {
+export const AssistantToolCall = memo(function AssistantToolCall({ toolCall }: AssistantToolCallProps) {
   const [isExpanded, setIsExpanded] = useState(false);
 
   const isCompleted = toolCall.completed === true;
@@ -135,4 +135,4 @@ export function AssistantToolCall({ toolCall }: AssistantToolCallProps) {
       )}
     </div>
   );
-}
+});

@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, MessageSquare } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
-import { Button } from "@/components/ui/button";
 import { ErrorFiltersBar } from "@/components/error-filters-bar";
+import { RunAnalysisButton } from "@/components/run-analysis-button";
+import { buildErrorContextMessage } from "@/lib/context-messages";
 import { STATUS_COLORS } from "@/lib/constants";
 import type { ErrorRow, ErrorFilters, RunDetail } from "@/types/dbt";
 
@@ -103,30 +104,6 @@ interface ErrorTableRowProps {
   reportId: number;
 }
 
-function buildErrorContextMessage(error: ErrorRow): string {
-  const lines = ["Please review this dbt test failure and help me debug it:", ""];
-  lines.push(`- **Test:** ${error.test_name}`);
-  lines.push(`- **Status:** ${error.status}`);
-  if (error.failure_count != null) {
-    lines.push(`- **Rows:** ${error.failure_count}`);
-  }
-  if (error.model_name) {
-    lines.push(`- **Model:** ${error.model_name}`);
-  }
-  if (error.error_detail?.source_file) {
-    lines.push(`- **Source File:** ${error.error_detail.source_file}`);
-  }
-  if (error.error_detail?.failure_config) {
-    lines.push(`- **Failure Config:** ${error.error_detail.failure_config}`);
-  }
-  if (error.error_detail?.compiled_sql) {
-    lines.push(`- **Compiled SQL:** ${error.error_detail.compiled_sql}`);
-  }
-  if (error.error_detail?.error_message) {
-    lines.push(`- **Error Message:** ${error.error_detail.error_message}`);
-  }
-  return lines.join("\n");
-}
 
 function ErrorTableRow({ error, isExpanded, onToggle, reportId }: ErrorTableRowProps) {
   const router = useRouter();
@@ -261,6 +238,11 @@ function ErrorTableRow({ error, isExpanded, onToggle, reportId }: ErrorTableRowP
                     <MessageSquare className="h-4 w-4 mr-2" />
                     Ask assistant
                   </button>
+                  <RunAnalysisButton
+                    analysisKey={`error-${error.result_id}`}
+                    reportId={reportId}
+                    contextMessage={buildErrorContextMessage(error)}
+                  />
                 </div>
               </motion.div>
             </td>

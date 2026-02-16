@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import { ThemeProvider } from "next-themes";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { Toaster } from "sonner";
+import { BackgroundAnalysisProvider } from "@/contexts/background-analysis-context";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -27,7 +28,9 @@ export default function RootLayout({
             enableSystem
             disableTransitionOnChange
           >
-            <main className="min-h-screen bg-background">{children}</main>
+            <BackgroundAnalysisProvider>
+              <main className="min-h-screen bg-background">{children}</main>
+            </BackgroundAnalysisProvider>
             <Toaster position="top-right" />
           </ThemeProvider>
         </NuqsAdapter>
